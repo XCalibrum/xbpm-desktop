@@ -1,4 +1,5 @@
 # Windows: an installer for the current user (no administrator rights) and a portable ZIP.
+# macOS: DMG and ZIP (arm64 and Intel, not notarized). Linux: AppImage (x64).
 # Built only by GitHub Actions from public code, each release lists SHA-256 sums of its files.
 appId: com.calibrum.xbpm.desktop
 productName: XBPM Desktop
@@ -28,7 +29,25 @@ win:
     - target: zip
       arch: [x64]
   icon: resources/icon.png
-  artifactName: XBPM-Desktop-${version}-${arch}.${ext}
+  artifactName: XBPM-Desktop-${version}-windows-${arch}.${ext}
+mac:
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+    - target: zip
+      arch: [arm64, x64]
+  category: public.app-category.productivity
+  icon: resources/icon.png
+  # not notarized: no Apple developer account, see README for the first start
+  identity: null
+  artifactName: XBPM-Desktop-${version}-mac-${arch}.${ext}
+linux:
+  target:
+    - target: AppImage
+      arch: [x64]
+  category: Utility
+  icon: resources/icon.png
+  artifactName: XBPM-Desktop-${version}-linux-${arch}.${ext}
 nsis:
   oneClick: true
   perMachine: false

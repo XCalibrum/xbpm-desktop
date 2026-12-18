@@ -42,13 +42,30 @@ koffi (no PowerShell, no scripts, no extra native modules).
 
 ## Install
 
-Download from [Releases](https://github.com/XCalibrum/xbpm-desktop/releases):
+Quick install (checks the download against the SHA-256 sums of the release):
 
-- `XBPM-Desktop-Setup-<version>.exe` installs for the current user only, without administrator rights, into
-  `%LOCALAPPDATA%\Programs\xbpm-desktop`. It updates itself from the releases of this repository (downloads in
-  the background, installs when the app quits).
-- `XBPM-Desktop-<version>-x64.zip` is the portable version: unpack anywhere and run `XBPM Desktop.exe`. It does
-  not update itself.
+```powershell
+# Windows (PowerShell)
+irm https://raw.githubusercontent.com/XCalibrum/xbpm-desktop/main/scripts/install/install.ps1 | iex
+```
+
+```sh
+# macOS and Linux
+curl -fsSL https://raw.githubusercontent.com/XCalibrum/xbpm-desktop/main/scripts/install/install.sh | sh
+```
+
+Or download from [Releases](https://github.com/XCalibrum/xbpm-desktop/releases):
+
+- Windows: `XBPM-Desktop-Setup-<version>.exe` installs for the current user only, without administrator rights,
+  into `%LOCALAPPDATA%\Programs\xbpm-desktop`. It updates itself from the releases of this repository
+  (downloads in the background, installs when the app quits). `XBPM-Desktop-<version>-windows-x64.zip` is the
+  portable version: unpack anywhere and run `XBPM Desktop.exe`. It does not update itself.
+- macOS: `XBPM-Desktop-<version>-mac-arm64.dmg` (Apple silicon) or `-mac-x64.dmg` (Intel). The app is not
+  notarized: on the first start use right click > Open, or run `xattr -cr "/Applications/XBPM Desktop.app"`.
+- Linux: `XBPM-Desktop-<version>-linux-x64.AppImage` (`chmod +x` and run; needs FUSE 2).
+
+macOS and Linux builds are a preview: reading the selection in other apps, the mouse gestures and the
+automatic updates are implemented for Windows only. On other systems update by installing the newer release.
 
 The files are not code signed yet, so Windows SmartScreen may warn on the first start ("More info", "Run anyway").
 
@@ -76,13 +93,25 @@ npm run dev        # app with hot reload
 npm test           # unit and window tests (Vitest)
 npm run lint       # ESLint and TypeScript
 npm run build      # production bundle in out/
-npm run dist       # Windows setup and ZIP in dist/ (releases are built by GitHub Actions only)
+npm run dist       # Windows setup and ZIP in dist/ (also dist:mac, dist:linux on those systems)
 npm run checksums  # SHA256SUMS.txt for the files in dist/
 npx electron scripts/icons.cjs   # redraw the icons from the octopus component
 ```
 
 Security: windows run with `contextIsolation`, `sandbox` and no Node, a strict Content Security Policy, no
 navigation and no new windows. Every IPC call is checked against the app's own pages.
+
+## Releases and versions
+
+The version lives in `package.json` (semantic versioning) and is shown in the settings window. To publish:
+
+```sh
+npm run release -- patch   # or minor, major, or an exact version like 1.2.3 (add --dry to only preview)
+```
+
+It needs a clean, up to date `main`, bumps the version, commits, tags `vX.Y.Z` and pushes. The tag starts
+GitHub Actions, which runs the checks, builds Windows, macOS and Linux and publishes the release with
+`SHA256SUMS.txt` and build provenance.
 
 ## License
 
@@ -112,7 +141,12 @@ listę można zmienić) ośmiornica nie reaguje na mysz. Zaznaczenie aplikacja c
 bez schowka. `Ctrl+C` wysyła dopiero po wywołaniu ośmiornicy i tylko wtedy, gdy aplikacja nie podaje zaznaczenia.
 Hak myszy działa w osobnym wątku, haka klawiatury nie ma.
 
-Instalacja: z [wydań](https://github.com/XCalibrum/xbpm-desktop/releases) pobierz instalator
+Szybka instalacja: Windows `irm https://raw.githubusercontent.com/XCalibrum/xbpm-desktop/main/scripts/install/install.ps1 | iex`,
+macOS i Linux `curl -fsSL https://raw.githubusercontent.com/XCalibrum/xbpm-desktop/main/scripts/install/install.sh | sh`
+(pobranie jest sprawdzane sumą SHA-256 wydania). Wersje na macOS i Linuksa to na razie podgląd: czytanie
+zaznaczenia, gesty myszy i autoaktualizacja działają tylko w Windows. Nowe wydanie: `npm run release -- patch`.
+
+Instalacja ręczna: z [wydań](https://github.com/XCalibrum/xbpm-desktop/releases) pobierz instalator
 (`XBPM-Desktop-Setup-<wersja>.exe`, tylko dla bieżącego użytkownika, bez uprawnień administratora, sam się
 aktualizuje) albo wersję przenośną ZIP (bez aktualizacji). Pliki nie są jeszcze podpisane, więc SmartScreen może
 ostrzec przy pierwszym uruchomieniu („Więcej informacji”, „Uruchom mimo to”). Dział IT sprawdzi plik po sumie

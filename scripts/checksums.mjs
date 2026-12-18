@@ -4,7 +4,7 @@ import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const dir = process.argv[2] ?? "dist";
-const release = /\.(exe|zip|yml|blockmap)$/i;
+const release = /\.(exe|zip|dmg|AppImage|yml|blockmap)$/i;
 const files = readdirSync(dir)
   .filter((name) => release.test(name) && name !== "builder-debug.yml" && statSync(join(dir, name)).isFile())
   .sort();

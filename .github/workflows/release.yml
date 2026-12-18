@@ -1,8 +1,8 @@
-# A release is built only here, from the tagged public code. Push a tag like v0.2.0 that matches package.json.
-# The release carries the setup file, the portable ZIP, update metadata, SHA256SUMS.txt and a signed build
-# provenance (check it with: gh attestation verify <file> --repo XCalibrum/xbpm-desktop).
+# A release is built only here, from the tagged public code. Run `npm run release -- patch` (or minor / major):
+# it bumps package.json, tags vX.Y.Z and pushes. The release carries Windows (setup, ZIP), macOS (DMG, ZIP, arm64
+# and Intel) and Linux (AppImage) files, update metadata, SHA256SUMS.txt and a signed build provenance (check it with: gh attestation verify <file> --repo XCalibrum/xbpm-desktop).
 #
-# Two jobs: the build installs dependencies with read access only, the publish job has the write rights and the
+# The build jobs install dependencies with read access only, the publish job has the write rights and the
 # attestation token but runs no dependency code.
 name: Release
 
@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  check:
     runs-on: windows-latest
     permissions:
       contents: read
@@ -37,18 +37,46 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
-      - run: npm run dist
-      - run: npm run checksums
+
+  build:
+    needs: check
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: windows-latest
+            script: dist
+            name: windows
+          - os: macos-latest
+            script: dist:mac
+            name: mac
+          - os: ubuntu-latest
+            script: dist:linux
+            name: linux
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run ${{ matrix.script }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: release
+          name: release-${{ matrix.name }}
           if-no-files-found: error
           path: |
             dist/*.exe
             dist/*.zip
+            dist/*.dmg
+            dist/*.AppImage
             dist/*.blockmap
-            dist/latest.yml
-            dist/SHA256SUMS.txt
+            dist/latest*.yml
 
   publish:
     needs: build
@@ -60,22 +88,27 @@ jobs:
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: release
+          pattern: release-*
+          merge-multiple: true
           path: dist
-      - name: Files match their sums
+      - name: Sums of all files
         working-directory: dist
-        run: sha256sum -c SHA256SUMS.txt
+        run: |
+          ls -l
+          sha256sum -- * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
       - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
         with:
           subject-path: |
             dist/*.exe
             dist/*.zip
+            dist/*.dmg
+            dist/*.AppImage
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --repo "$REPO" \
-            dist/*.exe dist/*.zip dist/*.blockmap dist/latest.yml dist/SHA256SUMS.txt \
+          gh release create "$GITHUB_REF_NAME" --repo "$REPO" dist/* \
             --title "XBPM Desktop ${GITHUB_REF_NAME#v}" \
             --generate-notes
