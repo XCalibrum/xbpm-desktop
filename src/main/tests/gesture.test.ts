@@ -1,4 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import { installedWithSetup } from "../updates";
+import { unpacked } from "../workerPath";
+
+vi.mock("electron-updater", () => ({ default: { autoUpdater: {} } }));
 import { cleanExcluded, isExcluded, normalizeApp } from "@shared/apps";
 import { GestureReader, bubbleGone, type MouseEvt } from "../gesture";
 
@@ -61,6 +68,23 @@ describe("gestures", () => {
     expect(bubbleGone(ev("move", 150, 150, 0), bubble, anchor)).toBe(false);
     expect(bubbleGone(ev("move", 400, 90, 0), bubble, anchor)).toBe(true);
     expect(bubbleGone(ev("up", 10, 10, 0), bubble, anchor)).toBe(false);
+  });
+});
+
+describe("packaged files", () => {
+  it("starts workers from the unpacked folder of the installed app", () => {
+    expect(unpacked("C:\\Apps\\XBPM\\resources\\app.asar\\out\\main\\uia.worker-1.js")).toBe(
+      "C:\\Apps\\XBPM\\resources\\app.asar.unpacked\\out\\main\\uia.worker-1.js",
+    );
+    expect(unpacked("C:/dev/xbpm-desktop/out/main/uia.worker-1.js")).toBe("C:/dev/xbpm-desktop/out/main/uia.worker-1.js");
+  });
+
+  it("updates only the app installed with the setup file", () => {
+    const dir = mkdtempSync(join(tmpdir(), "xbpm-setup-"));
+    const exe = join(dir, "XBPM Desktop.exe");
+    expect(installedWithSetup(exe, "XBPM Desktop")).toBe(false);
+    writeFileSync(join(dir, "Uninstall XBPM Desktop.exe"), "");
+    expect(installedWithSetup(exe, "XBPM Desktop")).toBe(true);
   });
 });
 

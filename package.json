@@ -5,6 +5,8 @@
   "description": "The XBPM octopus on your desktop: select text in any app and run an XBPM process on it.",
   "license": "Apache-2.0",
   "author": "Calibrum",
+  "homepage": "https://github.com/XCalibrum/xbpm-desktop",
+  "repository": { "type": "git", "url": "https://github.com/XCalibrum/xbpm-desktop.git" },
   "private": true,
   "main": "out/main/index.js",
   "scripts": {
@@ -13,9 +15,13 @@
     "start": "electron-vite preview",
     "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit",
     "lint": "eslint . && npm run typecheck",
-    "test": "vitest run"
+    "test": "vitest run",
+    "dist": "electron-vite build && electron-builder --win --publish never",
+    "dist:dir": "electron-vite build && electron-builder --win dir --publish never",
+    "checksums": "node scripts/checksums.mjs dist"
   },
   "dependencies": {
+    "electron-updater": "6.8.11",
     "koffi": "3.5.1"
   },
   "devDependencies": {
@@ -29,6 +35,7 @@
     "@types/react-dom": "18.3.1",
     "@vitejs/plugin-react": "4.3.3",
     "electron": "45.8.2",
+    "electron-builder": "26.18.0",
     "electron-vite": "2.3.0",
     "eslint": "9.15.0",
     "eslint-plugin-react-hooks": "5.0.0",

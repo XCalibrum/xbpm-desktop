@@ -45,6 +45,7 @@ import { captureSelection } from "./selection";
 import { isOwnPage, isRunLink, normalizeServer } from "./server";
 import { SettingsStore, SystemVault, defaults } from "./store";
 import { Uia } from "./uia";
+import { Updates, installedWithSetup } from "./updates";
 
 const ok = <T>(value: T): Result<T> => ({ ok: true, value });
 const fail = (err: unknown): Result<never> => ({ ok: false, error: toBridge(err) });
@@ -86,6 +87,7 @@ export class DesktopApp {
   private mouseUnavailable = false;
   private bubbleWin: BrowserWindow | null = null;
   private bubble: BubbleState | null = null;
+  private readonly updates = new Updates(() => this.broadcast());
 
   constructor(
     private readonly rendererUrl: string | undefined,
@@ -113,6 +115,7 @@ export class DesktopApp {
     this.applyShortcut(this.store.get().shortcut);
     this.gestures = new GestureReader(this.store.get().trigger, { doubleClickMs: 500 });
     await this.applyTrigger();
+    if (app.isPackaged && installedWithSetup(app.getPath("exe"), app.getName())) this.updates.start();
     if (this.store.get().showOctopus) this.octo.showInactive();
     if (!this.store.get().server || !this.vault.load()) this.openSettings();
     else void this.refreshAccount();
@@ -123,6 +126,7 @@ export class DesktopApp {
     this.tracker.dispose();
     this.mouse.stop();
     this.uia.dispose();
+    this.updates.dispose();
     if (this.bubble) clearTimeout(this.bubble.timer);
     globalShortcut.unregisterAll();
   }
@@ -451,6 +455,9 @@ export class DesktopApp {
               },
             ]),
         { label: this.t("tray.settings"), click: () => this.openSettings() },
+        ...(this.updates.downloaded
+          ? [{ label: this.t("tray.update", { version: this.updates.downloaded }), click: () => this.updates.installNow() }]
+          : []),
         { type: "separator" },
         { label: this.t("tray.quit"), click: () => app.quit() },
       ]),
@@ -654,6 +661,8 @@ export class DesktopApp {
       mode: this.mode,
       selectionUnavailable: this.keyboard === null,
       mouseUnavailable: this.mouseUnavailable,
+      version: app.getVersion(),
+      update: this.updates.downloaded,
     };
   }
 
@@ -719,6 +728,7 @@ export class DesktopApp {
     handle(CH.signIn, (server: string) => this.signIn(str(server, 500)));
     handle(CH.cancelSignIn, () => this.signing?.abort());
     handle(CH.signOut, () => this.signOut());
+    handle(CH.installUpdate, () => this.updates.installNow());
 
     on(CH.bubbleClick, () => void this.onBubbleClick());
     on(CH.openPanel, () => this.showPanel(null, "octopus"));

@@ -1,0 +1,52 @@
+# Windows: an installer for the current user (no administrator rights) and a portable ZIP.
+# Built only by GitHub Actions from public code, each release lists SHA-256 sums of its files.
+appId: com.calibrum.xbpm.desktop
+productName: XBPM Desktop
+copyright: Copyright © Calibrum
+directories:
+  output: dist
+  buildResources: build
+files:
+  - out/**
+  - package.json
+  - "!**/*.map"
+extraResources:
+  - from: resources
+    to: resources
+asarUnpack:
+  # worker threads are started from real files and load koffi from there
+  - out/main/*.worker-*.js
+  - node_modules/koffi/**
+  - node_modules/@koromix/**
+electronLanguages:
+  - en-US
+  - pl
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: zip
+      arch: [x64]
+  icon: resources/icon.png
+  artifactName: XBPM-Desktop-${version}-${arch}.${ext}
+nsis:
+  oneClick: true
+  perMachine: false
+  allowElevation: false
+  createDesktopShortcut: false
+  createStartMenuShortcut: true
+  shortcutName: XBPM Desktop
+  artifactName: XBPM-Desktop-Setup-${version}.${ext}
+  deleteAppDataOnUninstall: false
+publish:
+  provider: github
+  owner: XCalibrum
+  repo: xbpm-desktop
+  releaseType: release
+electronFuses:
+  runAsNode: false
+  enableCookieEncryption: true
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  onlyLoadAppFromAsar: true
+  enableEmbeddedAsarIntegrityValidation: true

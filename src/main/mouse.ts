@@ -1,5 +1,6 @@
 import type { Worker } from "node:worker_threads";
-import createWorker from "./mouse.worker?nodeWorker";
+import workerFile from "./mouse.worker?modulePath";
+import { startWorker } from "./workerPath";
 import type { MouseEvt } from "./gesture";
 import type { MouseMessage } from "./mouse.worker";
 
@@ -20,7 +21,7 @@ export class MouseHook {
     const control = new Int32Array(shared);
     let worker: Worker;
     try {
-      worker = createWorker({ workerData: { control: shared } });
+      worker = startWorker(workerFile, { workerData: { control: shared } });
     } catch {
       return Promise.resolve(false);
     }

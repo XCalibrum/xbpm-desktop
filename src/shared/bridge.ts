@@ -25,6 +25,7 @@ export const CH = {
   cancelSignIn: "auth:cancel",
   signOut: "auth:signout",
   bubbleClick: "bubble:click",
+  installUpdate: "update:install",
 } as const;
 
 export type SettingsPatch = Partial<Pick<Settings, "lang" | "autostart" | "showOctopus" | "trigger" | "excluded" | "paused">>;
@@ -56,4 +57,6 @@ export interface XbpmBridge {
   signOut(): Promise<void>;
   /** The small octopus next to a selection was clicked. */
   bubbleClick(): void;
+  /** Quits, installs the downloaded version and starts it. */
+  installUpdate(): Promise<void>;
 }

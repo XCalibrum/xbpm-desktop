@@ -277,6 +277,15 @@ function AppOptions({ state }: { state: AppState }) {
           <option value="en">{t("lang.en")}</option>
         </select>
       </div>
+      {state.update ? (
+        <div className="row">
+          <p className="note">{t("settings.update", { version: state.update })}</p>
+          <button type="button" onClick={() => void bridge().installUpdate()}>
+            {t("settings.updateNow")}
+          </button>
+        </div>
+      ) : null}
+      <p className="muted">{t("settings.version", { version: state.version })}</p>
     </section>
   );
 }

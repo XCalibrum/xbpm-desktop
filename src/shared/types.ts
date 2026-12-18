@@ -116,6 +116,10 @@ export interface AppState {
   selectionUnavailable: boolean;
   /** True when the mouse cannot be followed (other systems than Windows, or the hook was refused). */
   mouseUnavailable: boolean;
+  /** Version of this app. */
+  version: string;
+  /** A newer version downloaded and waiting to be installed, null when there is none. */
+  update: string | null;
 }
 
 export interface StartRequest {

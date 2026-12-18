@@ -47,6 +47,8 @@ export function makeState(patch: Partial<AppState> = {}): AppState {
     mode: "panel",
     selectionUnavailable: false,
     mouseUnavailable: false,
+    version: "0.1.0",
+    update: null,
     ...patch,
   };
 }
@@ -99,6 +101,7 @@ export function installBridge(state: AppState) {
     cancelSignIn: vi.fn(async () => {}),
     signOut: vi.fn(async () => {}),
     bubbleClick: vi.fn(),
+    installUpdate: vi.fn(async () => {}),
   } satisfies XbpmBridge;
   window.xbpm = bridge;
   return {

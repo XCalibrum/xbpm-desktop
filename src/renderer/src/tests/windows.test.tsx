@@ -210,6 +210,19 @@ describe("settings window", () => {
   });
 });
 
+describe("updates", () => {
+  it("shows the version and installs a downloaded one on request", async () => {
+    const fake = installBridge(makeState());
+    render(<App view="settings" />);
+    expect(await screen.findByText("Wersja 0.1.0")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Zainstaluj teraz" })).not.toBeInTheDocument();
+    act(() => fake.push({ update: "0.2.0" }));
+    expect(screen.getByText(/Pobrano wersję 0.2.0/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Zainstaluj teraz" }));
+    expect(fake.bridge.installUpdate).toHaveBeenCalled();
+  });
+});
+
 describe("small octopus next to a selection", () => {
   it("opens the panel on click", async () => {
     const fake = installBridge(makeState({ mode: "idle" }));

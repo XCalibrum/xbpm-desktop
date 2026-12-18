@@ -1,5 +1,6 @@
 import type { Worker } from "node:worker_threads";
-import createWorker from "./uia.worker?nodeWorker";
+import workerFile from "./uia.worker?modulePath";
+import { startWorker } from "./workerPath";
 import type { Selection, UiaMessage } from "./uia.worker";
 
 export type { Selection };
@@ -20,7 +21,7 @@ export class Uia {
     if (process.platform !== "win32" || this.broken) return null;
     if (this.worker) return this.worker;
     try {
-      const worker = createWorker({});
+      const worker = startWorker(workerFile);
       worker.on("message", (m: UiaMessage) => {
         if (m.type === "ready" && !m.ok) this.broken = true;
         if (m.type === "result" && this.waiting?.id === m.id) {

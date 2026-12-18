@@ -40,6 +40,31 @@ watch the clipboard and has **no keyboard hook**. The mouse modes use a low leve
 thread, and ignore input injected by other programs. Everything goes through `user32.dll` and UI Automation with
 koffi (no PowerShell, no scripts, no extra native modules).
 
+## Install
+
+Download from [Releases](https://github.com/XCalibrum/xbpm-desktop/releases):
+
+- `XBPM-Desktop-Setup-<version>.exe` installs for the current user only, without administrator rights, into
+  `%LOCALAPPDATA%\Programs\xbpm-desktop`. It updates itself from the releases of this repository (downloads in
+  the background, installs when the app quits).
+- `XBPM-Desktop-<version>-x64.zip` is the portable version: unpack anywhere and run `XBPM Desktop.exe`. It does
+  not update itself.
+
+The files are not code signed yet, so Windows SmartScreen may warn on the first start ("More info", "Run anyway").
+
+### For IT departments
+
+- Every release is built only by GitHub Actions from the tagged public code (`.github/workflows/release.yml`).
+  Compare the file with `SHA256SUMS.txt` (`Get-FileHash <file> -Algorithm SHA256`) or check its build provenance:
+  `gh attestation verify <file> --repo XCalibrum/xbpm-desktop`.
+- To allow the app, use its path (`%LOCALAPPDATA%\Programs\xbpm-desktop\XBPM Desktop.exe`) or the file hash.
+- What it does on the computer: a low level **mouse** hook only (no keyboard hook) while a mouse mode is on,
+  UI Automation reads of the focused element's selection, `Ctrl+C` / `Ctrl+V` sent only after the person calls the
+  octopus, a global shortcut through the system API. Network traffic goes only to the XBPM server set by the
+  person and to GitHub for updates. No telemetry.
+- Settings are in `%APPDATA%\XBPM Desktop\settings.json`, the refresh token in `session.bin` next to it,
+  encrypted with DPAPI for the Windows account.
+
 ## Development
 
 Requires Node.js 22.12 or newer (Node 22.11 works with `node --experimental-require-module
@@ -51,6 +76,8 @@ npm run dev        # app with hot reload
 npm test           # unit and window tests (Vitest)
 npm run lint       # ESLint and TypeScript
 npm run build      # production bundle in out/
+npm run dist       # Windows setup and ZIP in dist/ (releases are built by GitHub Actions only)
+npm run checksums  # SHA256SUMS.txt for the files in dist/
 npx electron scripts/icons.cjs   # redraw the icons from the octopus component
 ```
 
@@ -84,5 +111,12 @@ mysz wstrzymasz z menu ikony w zasobniku, a w wykluczonych aplikacjach (menedże
 listę można zmienić) ośmiornica nie reaguje na mysz. Zaznaczenie aplikacja czyta najpierw przez UI Automation,
 bez schowka. `Ctrl+C` wysyła dopiero po wywołaniu ośmiornicy i tylko wtedy, gdy aplikacja nie podaje zaznaczenia.
 Hak myszy działa w osobnym wątku, haka klawiatury nie ma.
+
+Instalacja: z [wydań](https://github.com/XCalibrum/xbpm-desktop/releases) pobierz instalator
+(`XBPM-Desktop-Setup-<wersja>.exe`, tylko dla bieżącego użytkownika, bez uprawnień administratora, sam się
+aktualizuje) albo wersję przenośną ZIP (bez aktualizacji). Pliki nie są jeszcze podpisane, więc SmartScreen może
+ostrzec przy pierwszym uruchomieniu („Więcej informacji”, „Uruchom mimo to”). Dział IT sprawdzi plik po sumie
+z `SHA256SUMS.txt` albo przez `gh attestation verify`, a dopuści go po ścieżce
+`%LOCALAPPDATA%\Programs\xbpm-desktop\XBPM Desktop.exe` lub skrócie (szczegóły w części angielskiej).
 
 Aplikacja rozmawia tylko z Twoim serwerem XBPM, bez telemetrii.

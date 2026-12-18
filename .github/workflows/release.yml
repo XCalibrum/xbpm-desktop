@@ -1,0 +1,50 @@
+# A release is built only here, from the tagged public code. Push a tag like v0.2.0 that matches package.json.
+# The release carries the setup file, the portable ZIP, update metadata, SHA256SUMS.txt and a signed build
+# provenance (check it with: gh attestation verify <file> --repo XCalibrum/xbpm-desktop).
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Tag matches the version
+        shell: bash
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match package.json version $version" >&2
+            exit 1
+          fi
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run dist
+      - run: npm run checksums
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            dist/*.exe
+            dist/*.zip
+      - name: Publish the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            dist/*.exe dist/*.zip dist/*.blockmap dist/latest.yml dist/SHA256SUMS.txt \
+            --title "XBPM Desktop ${GITHUB_REF_NAME#v}" \
+            --generate-notes
