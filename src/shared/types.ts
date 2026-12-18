@@ -1,5 +1,6 @@
 /** Types shared by the main process, the preload bridge and the windows. */
 
+/** Languages of the app. To add one: put its code in `LANGS` (shared/i18n.ts) and add its text table. */
 export type Lang = "pl" | "en";
 
 /**
@@ -14,6 +15,8 @@ export interface Settings {
   /** XBPM address as typed by the user (the same one they open in the browser). */
   server: string;
   lang: Lang;
+  /** The language follows the one of the XBPM account after signing in (until the person picks one by hand). */
+  langAuto: boolean;
   /** Electron accelerator, for example `Control+Alt+Space`. */
   shortcut: string;
   autostart: boolean;
@@ -32,6 +35,8 @@ export interface Settings {
 export interface Account {
   username: string;
   display_name: string;
+  /** Language of the account in XBPM (for example `pl` or `en-GB`), when the server tells it. */
+  language?: string;
 }
 
 export interface FieldOption {

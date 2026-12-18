@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { fromKeyPress, label as shortcutLabel } from "@shared/accelerator";
 import { normalizeApp } from "@shared/apps";
+import { LANGS } from "@shared/i18n";
 import { TRIGGERS, type AppState, type Lang } from "@shared/types";
-import { Octopus } from "./Octopus";
+import { NeuroOctopus } from "./NeuroOctopus";
 import { bridge, errorText, useT } from "./bridge";
 
 function Account({ state }: { state: AppState }) {
@@ -244,6 +245,28 @@ function ExcludedApps({ state }: { state: AppState }) {
   );
 }
 
+function Language({ state }: { state: AppState }) {
+  const t = useT(state.settings.lang);
+  const s = state.settings;
+  const change = (value: string) =>
+    void bridge().saveSettings(value === "auto" ? { langAuto: true } : { lang: value as Lang });
+  return (
+    <div className="field">
+      <h3 id="s-lang">{t("settings.languageSection")}</h3>
+      <label htmlFor="lang">{t("settings.language")}</label>
+      <select id="lang" value={s.langAuto ? "auto" : s.lang} onChange={(e) => change(e.target.value)}>
+        <option value="auto">{t("settings.languageAuto")}</option>
+        {LANGS.map((l) => (
+          <option key={l} value={l}>
+            {t(`lang.${l}`)}
+          </option>
+        ))}
+      </select>
+      <p className="note">{t("settings.languageHint")}</p>
+    </div>
+  );
+}
+
 function Calling({ state }: { state: AppState }) {
   const t = useT(state.settings.lang);
   return (
@@ -252,6 +275,7 @@ function Calling({ state }: { state: AppState }) {
       <TriggerChoice state={state} />
       <Shortcut state={state} />
       {state.settings.trigger !== "shortcut" && <ExcludedApps state={state} />}
+      <Language state={state} />
     </section>
   );
 }
@@ -270,13 +294,6 @@ function AppOptions({ state }: { state: AppState }) {
         <input type="checkbox" checked={s.showOctopus} onChange={(e) => void bridge().saveSettings({ showOctopus: e.target.checked })} />
         {t("settings.showOctopus")}
       </label>
-      <div className="field">
-        <label htmlFor="lang">{t("settings.language")}</label>
-        <select id="lang" value={s.lang} onChange={(e) => void bridge().saveSettings({ lang: e.target.value as Lang })}>
-          <option value="pl">{t("lang.pl")}</option>
-          <option value="en">{t("lang.en")}</option>
-        </select>
-      </div>
       {state.update ? (
         <div className="row">
           <p className="note">{t("settings.update", { version: state.update })}</p>
@@ -285,18 +302,71 @@ function AppOptions({ state }: { state: AppState }) {
           </button>
         </div>
       ) : null}
-      <p className="muted">{t("settings.version", { version: state.version })}</p>
     </section>
   );
 }
 
+type Tab = "account" | "calling" | "app";
+
+const ICONS: Record<Tab, string> = {
+  account: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0",
+  calling: "M5 4l14 7-6 2-2 6L5 4Z",
+  app: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7-3l2-1-1-3-2 .3-1.3-1.6.3-2-3-1-1 1.8h-2L9.9 2.7l-3 1 .3 2L5.9 7.3 3.9 7l-1 3 2 1v2l-2 1 1 3 2-.3 1.3 1.6-.3 2 3 1 1-1.8h2l1 1.8 3-1-.3-2 1.3-1.6 2 .3 1-3-2-1v-2Z",
+};
+
 export function SettingsWindow({ state }: { state: AppState }) {
+  const t = useT(state.settings.lang);
+  const [tab, setTab] = useState<Tab>("account");
+  const tabs: [Tab, string][] = [
+    ["account", t("settings.account")],
+    ["calling", t("settings.calling")],
+    ["app", t("settings.app")],
+  ];
+  const move = (e: KeyboardEvent<HTMLButtonElement>) => {
+    const step = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const at = tabs.findIndex(([id]) => id === tab);
+    const next = tabs[(at + step + tabs.length) % tabs.length]![0];
+    setTab(next);
+    document.getElementById(`tab-${next}`)?.focus();
+  };
   return (
-    <main className="settings">
-      <Octopus mood={state.signingIn ? "busy" : state.account ? "happy" : "idle"} className="hero" />
-      <Account state={state} />
-      <Calling state={state} />
-      <AppOptions state={state} />
-    </main>
+    <div className="shell">
+      <aside className="side">
+        <div className="brand">
+          <NeuroOctopus mood={state.signingIn ? "busy" : state.account ? "happy" : "idle"} className="hero" />
+          <strong>{t("app.name")}</strong>
+          <span>{t("settings.title")}</span>
+        </div>
+        <nav role="tablist" aria-orientation="vertical" aria-label={t("settings.title")}>
+          {tabs.map(([id, name]) => (
+            <button
+              key={id}
+              id={`tab-${id}`}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              aria-controls="tab-body"
+              tabIndex={tab === id ? 0 : -1}
+              className="tab"
+              onClick={() => setTab(id)}
+              onKeyDown={move}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden>
+                <path d={ICONS[id]} />
+              </svg>
+              {name}
+            </button>
+          ))}
+        </nav>
+        <p className="version">{t("settings.version", { version: state.version })}</p>
+      </aside>
+      <main className="settings" id="tab-body" role="tabpanel" aria-labelledby={`tab-${tab}`}>
+        {tab === "account" && <Account state={state} />}
+        {tab === "calling" && <Calling state={state} />}
+        {tab === "app" && <AppOptions state={state} />}
+      </main>
+    </div>
   );
 }

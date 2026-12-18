@@ -28,7 +28,7 @@ export const CH = {
   installUpdate: "update:install",
 } as const;
 
-export type SettingsPatch = Partial<Pick<Settings, "lang" | "autostart" | "showOctopus" | "trigger" | "excluded" | "paused">>;
+export type SettingsPatch = Partial<Pick<Settings, "lang" | "langAuto" | "autostart" | "showOctopus" | "trigger" | "excluded" | "paused">>;
 
 /** What the windows can ask the main process for (`window.xbpm`). */
 export interface XbpmBridge {

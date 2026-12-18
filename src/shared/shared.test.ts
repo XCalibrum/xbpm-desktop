@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fromKeyPress, label, type KeyPress } from "./accelerator";
-import { TEXTS, systemLang, translate } from "./i18n";
+import { TEXTS, matchLang, systemLang, translate } from "./i18n";
 
 const press = (code: string, mods: Partial<KeyPress> = {}): KeyPress => ({
   key: code,
@@ -51,5 +51,9 @@ describe("texts", () => {
     expect(translate("pl", "panel.noMatch")).toBe("Nic nie pasuje do „{query}”.");
     expect(systemLang("pl-PL")).toBe("pl");
     expect(systemLang("de-DE")).toBe("en");
+    expect(matchLang("pl_PL")).toBe("pl");
+    expect(matchLang("EN-gb")).toBe("en");
+    expect(matchLang("de")).toBeNull();
+    expect(matchLang(undefined)).toBeNull();
   });
 });

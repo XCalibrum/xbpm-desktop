@@ -12,6 +12,7 @@ export function defaults(lang: Lang): Settings {
   return {
     server: "",
     lang,
+    langAuto: true,
     shortcut: DEFAULT_SHORTCUT,
     autostart: false,
     position: null,
@@ -30,6 +31,7 @@ export function sanitize(raw: unknown, fallback: Settings): Settings {
   return {
     server: typeof o.server === "string" ? o.server.slice(0, 500) : fallback.server,
     lang: isLang(o.lang) ? o.lang : fallback.lang,
+    langAuto: typeof o.langAuto === "boolean" ? o.langAuto : fallback.langAuto,
     shortcut: typeof o.shortcut === "string" && o.shortcut.length < 60 ? o.shortcut : fallback.shortcut,
     autostart: typeof o.autostart === "boolean" ? o.autostart : fallback.autostart,
     position:

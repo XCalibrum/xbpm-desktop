@@ -140,6 +140,9 @@ describe("idle octopus", () => {
   });
 });
 
+/** Opens one tab of the settings window. */
+const openTab = async (name: string) => userEvent.click(await screen.findByRole("tab", { name }));
+
 describe("settings window", () => {
   it("signs in and shows the error in words", async () => {
     const fake = installBridge(makeState({ account: null, settings: { ...makeState().settings, server: "" } }));
@@ -160,6 +163,7 @@ describe("settings window", () => {
   it("records a new shortcut with the old one paused", async () => {
     const fake = installBridge(makeState());
     render(<App view="settings" />);
+    await openTab("Wywołanie");
     expect(await screen.findByText("Ctrl + Alt + Space")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Zmień" }));
     expect(fake.bridge.pauseShortcut).toHaveBeenCalledWith(true);
@@ -170,19 +174,24 @@ describe("settings window", () => {
   it("saves options right away and signs out", async () => {
     const fake = installBridge(makeState());
     render(<App view="settings" />);
-    await userEvent.click(await screen.findByLabelText("Uruchamiaj przy starcie systemu"));
-    expect(fake.bridge.saveSettings).toHaveBeenCalledWith({ autostart: true });
-    await userEvent.selectOptions(screen.getByLabelText("Język"), "en");
-    expect(fake.bridge.saveSettings).toHaveBeenCalledWith({ lang: "en" });
-    expect(screen.getByText(/Zalogowano jako Anna Nowak/)).toBeInTheDocument();
+    expect(await screen.findByText(/Zalogowano jako Anna Nowak/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Wyloguj" }));
     expect(fake.bridge.signOut).toHaveBeenCalled();
+    await openTab("Aplikacja");
+    await userEvent.click(screen.getByLabelText("Uruchamiaj przy starcie systemu"));
+    expect(fake.bridge.saveSettings).toHaveBeenCalledWith({ autostart: true });
+    await openTab("Wywołanie");
+    await userEvent.selectOptions(screen.getByLabelText("Język"), "en");
+    expect(fake.bridge.saveSettings).toHaveBeenCalledWith({ lang: "en" });
+    await userEvent.selectOptions(screen.getByLabelText("Język"), "auto");
+    expect(fake.bridge.saveSettings).toHaveBeenCalledWith({ langAuto: true });
   });
 
   it("chooses how to call the octopus and resumes a pause", async () => {
     const state = makeState();
     const fake = installBridge({ ...state, settings: { ...state.settings, paused: true } });
     render(<App view="settings" />);
+    await openTab("Wywołanie");
     expect(await screen.findByLabelText(/Po zaznaczeniu/)).toBeChecked();
     expect(screen.getByText(/wstrzymane/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Wznów" }));
@@ -198,6 +207,7 @@ describe("settings window", () => {
   it("adds and removes excluded apps", async () => {
     const fake = installBridge(makeState());
     render(<App view="settings" />);
+    await openTab("Wywołanie");
     const input = await screen.findByLabelText("Nazwa programu");
     await userEvent.type(input, "C:\\Tools\\Signal.EXE");
     await userEvent.click(screen.getByRole("button", { name: "Dodaj" }));
@@ -215,6 +225,7 @@ describe("updates", () => {
     const fake = installBridge(makeState());
     render(<App view="settings" />);
     expect(await screen.findByText("Wersja 0.1.0")).toBeInTheDocument();
+    await openTab("Aplikacja");
     expect(screen.queryByRole("button", { name: "Zainstaluj teraz" })).not.toBeInTheDocument();
     act(() => fake.push({ update: "0.2.0" }));
     expect(screen.getByText(/Pobrano wersję 0.2.0/)).toBeInTheDocument();

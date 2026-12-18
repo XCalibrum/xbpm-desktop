@@ -32,6 +32,7 @@ export function makeState(patch: Partial<AppState> = {}): AppState {
     settings: {
       server: "https://xbpm.example.com",
       lang: "pl",
+      langAuto: true,
       shortcut: DEFAULT_SHORTCUT,
       autostart: false,
       position: null,

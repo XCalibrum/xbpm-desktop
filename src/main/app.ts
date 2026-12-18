@@ -19,7 +19,7 @@ import {
 import { label } from "@shared/accelerator";
 import { isExcluded } from "@shared/apps";
 import { CH, type SettingsPatch } from "@shared/bridge";
-import { systemLang, translate, type TextKey } from "@shared/i18n";
+import { isLang, matchLang, systemLang, translate, type TextKey } from "@shared/i18n";
 import {
   TRIGGERS,
   type Account,
@@ -75,6 +75,11 @@ export class DesktopApp {
   private signing: AbortController | null = null;
   private mode: OctoMode = "idle";
   private source: WindowHandle | null = null;
+  /** Last window of another program that was in front (the octopus click takes the focus away from it). */
+  private lastOther: WindowHandle | null = null;
+  private frontTimer: ReturnType<typeof setInterval> | null = null;
+  /** Shown notifications stay referenced: a garbage-collected one makes Windows start a new process on click. */
+  private toasts = new Set<Notification>();
   private drag: Point | null = null;
   private octo!: BrowserWindow;
   private settingsWin: BrowserWindow | null = null;
@@ -113,6 +118,7 @@ export class DesktopApp {
     this.octo = this.createOcto();
     this.createTray();
     this.applyShortcut(this.store.get().shortcut);
+    this.watchFront();
     this.gestures = new GestureReader(this.store.get().trigger, { doubleClickMs: 500 });
     await this.applyTrigger();
     if (app.isPackaged && installedWithSetup(app.getPath("exe"), app.getName())) this.updates.start();
@@ -127,6 +133,7 @@ export class DesktopApp {
     this.mouse.stop();
     this.uia.dispose();
     this.updates.dispose();
+    if (this.frontTimer) clearInterval(this.frontTimer);
     if (this.bubble) clearTimeout(this.bubble.timer);
     globalShortcut.unregisterAll();
   }
@@ -208,10 +215,10 @@ export class DesktopApp {
       return;
     }
     const win = new BrowserWindow({
-      width: 520,
-      height: 660,
-      minWidth: 380,
-      minHeight: 480,
+      width: 800,
+      height: 580,
+      minWidth: 640,
+      minHeight: 460,
       show: false,
       autoHideMenuBar: true,
       title: `${this.t("app.name")}: ${this.t("settings.title")}`,
@@ -254,6 +261,33 @@ export class DesktopApp {
     const p = this.idlePoint();
     this.setMode("idle", { ...p, ...IDLE });
     if (!this.store.get().showOctopus) this.octo.hide();
+  }
+
+  /** Remembers the last foreign window in front, so a click on the octopus can still read its selection. */
+  private watchFront(): void {
+    const kb = this.keyboard;
+    if (!kb) return;
+    this.frontTimer = setInterval(() => {
+      try {
+        const fg = kb.foreground();
+        if (!fg || kb.same(fg, this.lastOther)) return;
+        if (kb.appOf(fg).pid !== process.pid) this.lastOther = fg;
+      } catch {
+        /* the window vanished meanwhile */
+      }
+    }, 200);
+  }
+
+  /** Click on the octopus on the desktop: the selection of the window that was in front before the click goes in. */
+  private async openFromOctopus(): Promise<void> {
+    const kb = this.keyboard;
+    const source = this.lastOther;
+    if (this.mode === "panel" || !kb || !source) return this.showPanel(null, "octopus");
+    if (isExcluded(kb.appOf(source).exe, this.store.get().excluded)) return this.showPanel(null, "octopus");
+    this.hideBubble();
+    this.source = source;
+    const text = await this.copyFrom(source);
+    this.showPanel(text ? { text, fromSelection: true } : null, "octopus");
   }
 
   /** Global shortcut: remember the window in front, read its selection, open the panel. */
@@ -498,6 +532,7 @@ export class DesktopApp {
   private saveSettings(patch: SettingsPatch): Result<AppState> {
     const before = this.store.get();
     const next = this.store.update(patch);
+    if (next.lang !== before.lang) this.updateTray();
     if (patch.autostart !== undefined && patch.autostart !== before.autostart) {
       app.setLoginItemSettings({ openAtLogin: next.autostart });
     }
@@ -505,7 +540,7 @@ export class DesktopApp {
       if (next.showOctopus) this.octo.showInactive();
       else if (this.mode === "idle") this.octo.hide();
     }
-    if (patch.lang && this.settingsWin) this.settingsWin.setTitle(`${this.t("app.name")}: ${this.t("settings.title")}`);
+    if (next.lang !== before.lang && this.settingsWin) this.settingsWin.setTitle(`${this.t("app.name")}: ${this.t("settings.title")}`);
     if (next.trigger !== before.trigger || next.paused !== before.paused) void this.applyTrigger();
     this.updateTray();
     this.broadcast();
@@ -529,10 +564,21 @@ export class DesktopApp {
     try {
       const client = await this.ensureClient();
       this.account = await client.me();
+      this.followAccountLang();
     } catch (err) {
       if (err instanceof AppError && err.code === "signedOut") this.account = null;
     }
     this.broadcast();
+  }
+
+  /** While the language is on automatic, the app speaks the language of the signed in account. */
+  private followAccountLang(): void {
+    const settings = this.store.get();
+    const lang = matchLang(this.account?.language);
+    if (!settings.langAuto || !lang || lang === settings.lang) return;
+    this.store.update({ lang });
+    this.settingsWin?.setTitle(`${this.t("app.name")}: ${this.t("settings.title")}`);
+    this.updateTray();
   }
 
   private async signIn(raw: string): Promise<Result<Account>> {
@@ -555,6 +601,7 @@ export class DesktopApp {
       this.clientFor = server;
       this.client.accept(tokens);
       this.account = await this.client.me();
+      this.followAccountLang();
       this.processes = [];
       this.settingsWin?.show();
       this.settingsWin?.focus();
@@ -630,7 +677,12 @@ export class DesktopApp {
           : this.t("notify.failed", { name: run.name });
     const body = (run.status === "succeeded" ? run.result : run.error || "").slice(0, 240);
     const n = new Notification({ title, body, icon: this.icon(), silent: false });
+    this.toasts.add(n);
+    const forget = () => this.toasts.delete(n);
+    n.on("close", forget);
+    n.on("failed", forget);
     n.on("click", () => {
+      forget();
       this.showPanel(null, "octopus");
       this.octo.webContents.send(CH.showRunEvent, run.id);
     });
@@ -716,7 +768,15 @@ export class DesktopApp {
     handle(CH.paste, (text: string) => this.pasteBack(str(text, 200_000)));
     handle(CH.saveSettings, (patch: SettingsPatch) => {
       const clean: SettingsPatch = {};
-      if (patch?.lang === "pl" || patch?.lang === "en") clean.lang = patch.lang;
+      if (isLang(patch?.lang)) {
+        clean.lang = patch.lang;
+        clean.langAuto = false; // picked by hand
+      }
+      if (patch?.langAuto === true) {
+        clean.langAuto = true;
+        const fromAccount = matchLang(this.account?.language);
+        if (fromAccount) clean.lang = fromAccount;
+      }
       if (typeof patch?.autostart === "boolean") clean.autostart = patch.autostart;
       if (typeof patch?.showOctopus === "boolean") clean.showOctopus = patch.showOctopus;
       if (TRIGGERS.includes(patch?.trigger as Trigger)) clean.trigger = patch.trigger;
@@ -736,7 +796,7 @@ export class DesktopApp {
     handle(CH.installUpdate, () => this.updates.installNow());
 
     on(CH.bubbleClick, () => void this.onBubbleClick());
-    on(CH.openPanel, () => this.showPanel(null, "octopus"));
+    on(CH.openPanel, () => void this.openFromOctopus());
     on(CH.closePanel, () => this.closePanel());
     on(CH.openSettings, () => {
       this.closePanel();

@@ -2,7 +2,7 @@ import type { Lang } from "./types";
 
 /** Texts in Polish (the reference set) and English. No long dash and no semicolon between sentences. */
 const pl = {
-  "app.name": "XBPM na pulpicie",
+  "app.name": "XBPM",
   "tray.show": "Pokaż ośmiornicę",
   "tray.hide": "Schowaj ośmiornicę",
   "tray.open": "Otwórz",
@@ -80,6 +80,9 @@ const pl = {
   "settings.autostart": "Uruchamiaj przy starcie systemu",
   "settings.showOctopus": "Pokazuj ośmiornicę na pulpicie",
   "settings.language": "Język",
+  "settings.languageSection": "Język aplikacji",
+  "settings.languageAuto": "Automatycznie (język konta XBPM)",
+  "settings.languageHint": "Domyślnie aplikacja używa języka, który masz w XBPM po zalogowaniu. Możesz go tu zmienić.",
   "settings.saved": "Zapisano",
   "settings.version": "Wersja {version}",
   "settings.update": "Pobrano wersję {version}. Zainstaluje się przy zamknięciu aplikacji.",
@@ -107,7 +110,7 @@ const pl = {
 export type TextKey = keyof typeof pl;
 
 const en: Record<TextKey, string> = {
-  "app.name": "XBPM Desktop",
+  "app.name": "XBPM",
   "tray.show": "Show the octopus",
   "tray.hide": "Hide the octopus",
   "tray.open": "Open",
@@ -185,6 +188,9 @@ const en: Record<TextKey, string> = {
   "settings.autostart": "Start with the system",
   "settings.showOctopus": "Show the octopus on the desktop",
   "settings.language": "Language",
+  "settings.languageSection": "App language",
+  "settings.languageAuto": "Automatic (XBPM account language)",
+  "settings.languageHint": "By default the app uses the language you have in XBPM after signing in. You can change it here.",
   "settings.saved": "Saved",
   "settings.version": "Version {version}",
   "settings.update": "Version {version} is downloaded. It installs when the app quits.",
@@ -211,8 +217,18 @@ const en: Record<TextKey, string> = {
 
 export const TEXTS: Record<Lang, Record<TextKey, string>> = { pl, en };
 
+/** Every language of the app, in the order of the picker. */
+export const LANGS: readonly Lang[] = ["pl", "en"];
+
 export function isLang(value: unknown): value is Lang {
-  return value === "pl" || value === "en";
+  return LANGS.includes(value as Lang);
+}
+
+/** The app language for a locale like `pl`, `en-GB` or `pl_PL`, or null when the app has no such language. */
+export function matchLang(locale: unknown): Lang | null {
+  if (typeof locale !== "string") return null;
+  const code = locale.toLowerCase().split(/[-_]/)[0] ?? "";
+  return LANGS.find((l) => l === code) ?? null;
 }
 
 /** Language of the operating system, Polish for `pl*`, English otherwise. */
