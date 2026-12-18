@@ -1,14 +1,26 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { DEFAULT_SHORTCUT } from "@shared/accelerator";
+import { DEFAULT_EXCLUDED, cleanExcluded } from "@shared/apps";
 import { isLang } from "@shared/i18n";
-import type { Lang, Settings } from "@shared/types";
+import { TRIGGERS, type Lang, type Settings, type Trigger } from "@shared/types";
 import type { TokenVault } from "./client";
 
 const MAX_RECENT = 8;
 
 export function defaults(lang: Lang): Settings {
-  return { server: "", lang, shortcut: DEFAULT_SHORTCUT, autostart: false, position: null, recent: [], showOctopus: true };
+  return {
+    server: "",
+    lang,
+    shortcut: DEFAULT_SHORTCUT,
+    autostart: false,
+    position: null,
+    recent: [],
+    showOctopus: true,
+    trigger: "selection",
+    excluded: [...DEFAULT_EXCLUDED],
+    paused: false,
+  };
 }
 
 /** Settings read from disk, with every field checked (a damaged file falls back to defaults field by field). */
@@ -28,6 +40,9 @@ export function sanitize(raw: unknown, fallback: Settings): Settings {
       ? o.recent.filter((x): x is string => typeof x === "string" && x.length <= 36).slice(0, MAX_RECENT)
       : fallback.recent,
     showOctopus: typeof o.showOctopus === "boolean" ? o.showOctopus : fallback.showOctopus,
+    trigger: TRIGGERS.includes(o.trigger as Trigger) ? (o.trigger as Trigger) : fallback.trigger,
+    excluded: Array.isArray(o.excluded) ? cleanExcluded(o.excluded) : [...fallback.excluded],
+    paused: typeof o.paused === "boolean" ? o.paused : fallback.paused,
   };
 }
 
@@ -56,7 +71,7 @@ export class SettingsStore {
   }
 
   get(): Settings {
-    return { ...this.value, recent: [...this.value.recent] };
+    return { ...this.value, recent: [...this.value.recent], excluded: [...this.value.excluded] };
   }
 
   update(patch: Partial<Settings>): Settings {

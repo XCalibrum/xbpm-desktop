@@ -17,22 +17,49 @@ import {
   type IpcMainInvokeEvent,
 } from "electron";
 import { label } from "@shared/accelerator";
+import { isExcluded } from "@shared/apps";
 import { CH, type SettingsPatch } from "@shared/bridge";
 import { systemLang, translate, type TextKey } from "@shared/i18n";
-import type { Account, AppState, Capture, ChannelProcess, OctoMode, Result, StartRequest, TrackedRun } from "@shared/types";
+import {
+  TRIGGERS,
+  type Account,
+  type AppState,
+  type Capture,
+  type ChannelProcess,
+  type OctoMode,
+  type Result,
+  type StartRequest,
+  type TrackedRun,
+  type Trigger,
+} from "@shared/types";
 import { XbpmClient } from "./client";
 import { electronClip } from "./clip";
 import { AppError, toBridge } from "./errors";
+import { GestureReader, bubbleGone, type Gesture, type MouseEvt } from "./gesture";
 import { createKeyboard, loadUser32, type Keyboard, type WindowHandle } from "./keyboard";
+import { MouseHook } from "./mouse";
 import { discover, login } from "./oauth";
-import { IDLE, clampPoint, defaultIdle, panelFromOctopus, panelNearCursor, type Point, type Rect } from "./placement";
+import { BUBBLE, IDLE, clampPoint, defaultIdle, panelFromOctopus, panelNearCursor, type Point, type Rect } from "./placement";
 import { RunTracker } from "./runs";
 import { captureSelection } from "./selection";
 import { isOwnPage, isRunLink, normalizeServer } from "./server";
 import { SettingsStore, SystemVault, defaults } from "./store";
+import { Uia } from "./uia";
 
 const ok = <T>(value: T): Result<T> => ({ ok: true, value });
 const fail = (err: unknown): Result<never> => ({ ok: false, error: toBridge(err) });
+const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** How long the small octopus waits next to a selection. */
+const BUBBLE_MS = 3000;
+
+interface BubbleState {
+  anchor: Point;
+  source: WindowHandle;
+  /** Text read through UI Automation, null when the app does not tell (read with Ctrl+C after the click). */
+  text: string | null;
+  timer: ReturnType<typeof setTimeout>;
+}
 
 /** The whole desktop app: one octopus window (idle or panel), the settings window, the tray icon. */
 export class DesktopApp {
@@ -52,6 +79,13 @@ export class DesktopApp {
   private settingsWin: BrowserWindow | null = null;
   private tray: Tray | null = null;
   private quitting = false;
+  private readonly mouse = new MouseHook();
+  private readonly uia = new Uia();
+  private gestures!: GestureReader;
+  private gestureSeq = 0;
+  private mouseUnavailable = false;
+  private bubbleWin: BrowserWindow | null = null;
+  private bubble: BubbleState | null = null;
 
   constructor(
     private readonly rendererUrl: string | undefined,
@@ -77,6 +111,8 @@ export class DesktopApp {
     this.octo = this.createOcto();
     this.createTray();
     this.applyShortcut(this.store.get().shortcut);
+    this.gestures = new GestureReader(this.store.get().trigger, { doubleClickMs: 500 });
+    await this.applyTrigger();
     if (this.store.get().showOctopus) this.octo.showInactive();
     if (!this.store.get().server || !this.vault.load()) this.openSettings();
     else void this.refreshAccount();
@@ -85,6 +121,9 @@ export class DesktopApp {
   shutdown(): void {
     this.quitting = true;
     this.tracker.dispose();
+    this.mouse.stop();
+    this.uia.dispose();
+    if (this.bubble) clearTimeout(this.bubble.timer);
     globalShortcut.unregisterAll();
   }
 
@@ -219,16 +258,164 @@ export class DesktopApp {
       this.closePanel();
       return;
     }
-    let text = "";
-    this.source = null;
-    if (this.keyboard) {
-      this.source = this.keyboard.foreground();
-      try {
-        text = await captureSelection(this.keyboard, electronClip);
-      } catch {
-        text = "";
-      }
+    this.hideBubble();
+    this.source = this.keyboard?.foreground() ?? null;
+    const text = this.source ? await this.copyFrom(this.source) : "";
+    this.showPanel({ text, fromSelection: Boolean(text) }, "cursor");
+  }
+
+  /** Selected text of the window through Ctrl+C (the clipboard comes back whole), empty when nothing is selected. */
+  private async copyFrom(source: WindowHandle): Promise<string> {
+    const kb = this.keyboard;
+    if (!kb) return "";
+    if (!kb.same(kb.foreground(), source) && !kb.focus(source)) return "";
+    try {
+      return await captureSelection(kb, electronClip);
+    } catch {
+      return "";
     }
+  }
+
+  // --- mouse calling ------------------------------------------------------------------------------------
+
+  /** Starts or stops the mouse hook for the chosen trigger and the pause from the tray. */
+  private async applyTrigger(): Promise<void> {
+    const s = this.store.get();
+    this.gestures.setTrigger(s.trigger);
+    if (s.trigger === "shortcut" || s.paused || !this.keyboard) {
+      this.mouse.stop();
+      this.hideBubble();
+      this.mouseUnavailable = !this.keyboard && s.trigger !== "shortcut";
+      this.broadcast();
+      return;
+    }
+    if (this.mouse.running) return;
+    const started = await this.mouse.start(
+      (e) => this.onMouse(e),
+      () => {
+        this.mouseUnavailable = true;
+        this.hideBubble();
+        this.broadcast();
+      },
+    );
+    this.mouseUnavailable = !started;
+    if (started && s.trigger === "selection") this.ensureBubble();
+    this.broadcast();
+  }
+
+  private onMouse(raw: MouseEvt): void {
+    // the hook gives physical pixels, windows are placed in scaled ones
+    const e = { ...raw, ...screen.screenToDipPoint({ x: raw.x, y: raw.y }) };
+    if (this.bubble && this.bubbleWin) {
+      const bounds = this.bubbleWin.getBounds();
+      if (bubbleGone(e, bounds, this.bubble.anchor)) this.hideBubble();
+      else if (e.kind !== "move") return; // a click on the small octopus is not a gesture
+    }
+    const gesture = this.gestures.feed(e);
+    if (gesture) void this.onGesture(gesture);
+  }
+
+  private async onGesture(g: Gesture): Promise<void> {
+    const kb = this.keyboard;
+    if (!kb) return;
+    const seq = ++this.gestureSeq;
+    const source = kb.foreground();
+    if (!source) return;
+    const owner = kb.appOf(source);
+    if (owner.pid === process.pid || isExcluded(owner.exe, this.store.get().excluded)) return;
+
+    if (g.kind === "select") {
+      await pause(60); // the app updates its selection right after the button goes up
+      const sel = await this.uia.read();
+      if (seq !== this.gestureSeq) return;
+      if (sel.status === "text") this.showBubble(g, source, sel.text);
+      else if (sel.status === "unknown" && g.overText) this.showBubble(g, source, null);
+      return;
+    }
+
+    // Ctrl + right button: the app's own context menu opens too
+    this.hideBubble();
+    const sel = await this.uia.read();
+    if (seq !== this.gestureSeq) return;
+    let text = sel.status === "text" ? sel.text : "";
+    if (sel.status === "unknown") {
+      await pause(150);
+      if (kb.menuOpen(source) || !kb.same(kb.foreground(), source)) await kb.escape();
+      text = await this.copyFrom(source);
+    }
+    this.source = source;
+    this.showPanel({ text, fromSelection: Boolean(text) }, "cursor");
+  }
+
+  /** The small octopus window: never takes the focus, so the selection and the app in front stay as they are. */
+  private ensureBubble(): BrowserWindow {
+    if (this.bubbleWin && !this.bubbleWin.isDestroyed()) return this.bubbleWin;
+    const win = new BrowserWindow({
+      ...BUBBLE,
+      show: false,
+      frame: false,
+      transparent: true,
+      resizable: false,
+      maximizable: false,
+      minimizable: false,
+      fullscreenable: false,
+      focusable: false,
+      skipTaskbar: true,
+      hasShadow: false,
+      alwaysOnTop: true,
+      backgroundColor: "#00000000",
+      title: this.t("app.name"),
+      icon: this.icon(),
+      webPreferences: this.webPreferences(),
+    });
+    win.setAlwaysOnTop(true, "pop-up-menu");
+    win.on("close", (e) => {
+      if (!this.quitting) {
+        e.preventDefault();
+        this.hideBubble();
+      }
+    });
+    this.load(win, "bubble");
+    this.bubbleWin = win;
+    return win;
+  }
+
+  private showBubble(at: Point, source: WindowHandle, text: string | null): void {
+    this.hideBubble();
+    const win = this.ensureBubble();
+    win.setBounds(panelNearCursor(at, screen.getDisplayNearestPoint(at).workArea, BUBBLE));
+    win.showInactive();
+    this.mouse.watchMoves(true);
+    this.bubble = { anchor: at, source, text, timer: this.bubbleTimer() };
+  }
+
+  /** Hides the small octopus when its time is up, unless the pointer rests on it. */
+  private bubbleTimer(): ReturnType<typeof setTimeout> {
+    return setTimeout(() => {
+      if (!this.bubble || !this.bubbleWin) return;
+      const p = screen.getCursorScreenPoint();
+      const b = this.bubbleWin.getBounds();
+      const over = p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y < b.y + b.height;
+      if (over) this.bubble.timer = this.bubbleTimer();
+      else this.hideBubble();
+    }, BUBBLE_MS);
+  }
+
+  private hideBubble(): void {
+    if (!this.bubble) return;
+    clearTimeout(this.bubble.timer);
+    this.bubble = null;
+    this.mouse.watchMoves(false);
+    if (this.bubbleWin && !this.bubbleWin.isDestroyed()) this.bubbleWin.hide();
+  }
+
+  /** Click on the small octopus: the app in front still has the selection (the bubble never takes the focus). */
+  private async onBubbleClick(): Promise<void> {
+    const b = this.bubble;
+    if (!b) return;
+    this.hideBubble();
+    this.source = b.source;
+    const text = b.text ?? (await this.copyFrom(b.source));
     this.showPanel({ text, fromSelection: Boolean(text) }, "cursor");
   }
 
@@ -253,6 +440,16 @@ export class DesktopApp {
           label: s.showOctopus ? this.t("tray.hide") : this.t("tray.show"),
           click: () => this.saveSettings({ showOctopus: !s.showOctopus }),
         },
+        ...(s.trigger === "shortcut"
+          ? []
+          : [
+              {
+                label: this.t("tray.paused"),
+                type: "checkbox" as const,
+                checked: s.paused,
+                click: () => this.saveSettings({ paused: !s.paused }),
+              },
+            ]),
         { label: this.t("tray.settings"), click: () => this.openSettings() },
         { type: "separator" },
         { label: this.t("tray.quit"), click: () => app.quit() },
@@ -297,6 +494,7 @@ export class DesktopApp {
       else if (this.mode === "idle") this.octo.hide();
     }
     if (patch.lang && this.settingsWin) this.settingsWin.setTitle(`${this.t("app.name")}: ${this.t("settings.title")}`);
+    if (next.trigger !== before.trigger || next.paused !== before.paused) void this.applyTrigger();
     this.updateTray();
     this.broadcast();
     return ok(this.state());
@@ -455,6 +653,7 @@ export class DesktopApp {
       runs: this.tracker.list(),
       mode: this.mode,
       selectionUnavailable: this.keyboard === null,
+      mouseUnavailable: this.mouseUnavailable,
     };
   }
 
@@ -506,6 +705,10 @@ export class DesktopApp {
       if (patch?.lang === "pl" || patch?.lang === "en") clean.lang = patch.lang;
       if (typeof patch?.autostart === "boolean") clean.autostart = patch.autostart;
       if (typeof patch?.showOctopus === "boolean") clean.showOctopus = patch.showOctopus;
+      if (TRIGGERS.includes(patch?.trigger as Trigger)) clean.trigger = patch.trigger;
+      if (typeof patch?.paused === "boolean") clean.paused = patch.paused;
+      // the store cleans the names (folder, case, repeats, length)
+      if (Array.isArray(patch?.excluded)) clean.excluded = patch.excluded.slice(0, 100).map((x) => str(x, 300));
       return this.saveSettings(clean);
     });
     handle(CH.setShortcut, (acc: string) => this.setShortcut(str(acc, 60)));
@@ -517,6 +720,7 @@ export class DesktopApp {
     handle(CH.cancelSignIn, () => this.signing?.abort());
     handle(CH.signOut, () => this.signOut());
 
+    on(CH.bubbleClick, () => void this.onBubbleClick());
     on(CH.openPanel, () => this.showPanel(null, "octopus"));
     on(CH.closePanel, () => this.closePanel());
     on(CH.openSettings, () => {

@@ -2,6 +2,14 @@
 
 export type Lang = "pl" | "en";
 
+/**
+ * How the octopus is called besides the keyboard shortcut (which works in every mode): a small octopus next to the
+ * pointer after a text is selected with the mouse, Ctrl with the right mouse button, or the shortcut only.
+ */
+export type Trigger = "selection" | "ctrlRight" | "shortcut";
+
+export const TRIGGERS: readonly Trigger[] = ["selection", "ctrlRight", "shortcut"];
+
 export interface Settings {
   /** XBPM address as typed by the user (the same one they open in the browser). */
   server: string;
@@ -14,6 +22,11 @@ export interface Settings {
   /** Process ids, most recently used first. */
   recent: string[];
   showOctopus: boolean;
+  trigger: Trigger;
+  /** Program file names (lower case, like `keepass.exe`) where the octopus ignores the mouse. */
+  excluded: string[];
+  /** Mouse calling paused from the tray (the shortcut still works). */
+  paused: boolean;
 }
 
 export interface Account {
@@ -101,6 +114,8 @@ export interface AppState {
   mode: OctoMode;
   /** True while the selection helper is unavailable (other systems than Windows, or blocked by policy). */
   selectionUnavailable: boolean;
+  /** True when the mouse cannot be followed (other systems than Windows, or the hook was refused). */
+  mouseUnavailable: boolean;
 }
 
 export interface StartRequest {

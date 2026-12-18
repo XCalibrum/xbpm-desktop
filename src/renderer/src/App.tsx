@@ -1,9 +1,10 @@
 import { useEffect } from "react";
+import { BubbleWindow } from "./BubbleWindow";
 import { OctopusWindow } from "./OctopusWindow";
 import { SettingsWindow } from "./SettingsWindow";
 import { useAppState, useT } from "./bridge";
 
-/** One page, two windows: `#octopus` (transparent, always on top) and `#settings`. */
+/** One page, three windows: `#octopus` (transparent, always on top), `#bubble` (next to a selection), `#settings`. */
 export function App({ view }: { view: string }) {
   const state = useAppState();
   const t = useT(state?.settings.lang);
@@ -14,5 +15,7 @@ export function App({ view }: { view: string }) {
     document.title = view === "settings" ? `${t("app.name")}: ${t("settings.title")}` : t("app.name");
   }, [state?.settings.lang, view, t]);
   if (!state) return null;
-  return view === "settings" ? <SettingsWindow state={state} /> : <OctopusWindow state={state} />;
+  if (view === "settings") return <SettingsWindow state={state} />;
+  if (view === "bubble") return <BubbleWindow state={state} />;
+  return <OctopusWindow state={state} />;
 }

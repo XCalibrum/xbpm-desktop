@@ -37,12 +37,16 @@ export function makeState(patch: Partial<AppState> = {}): AppState {
       position: null,
       recent: [],
       showOctopus: true,
+      trigger: "selection",
+      excluded: ["keepass.exe"],
+      paused: false,
     },
     account: { username: "anna", display_name: "Anna Nowak" },
     signingIn: false,
     runs: [],
     mode: "panel",
     selectionUnavailable: false,
+    mouseUnavailable: false,
     ...patch,
   };
 }
@@ -94,6 +98,7 @@ export function installBridge(state: AppState) {
     signIn: vi.fn(async (_server: string): Promise<Result<Account>> => ({ ok: true, value: { username: "anna", display_name: "Anna" } })),
     cancelSignIn: vi.fn(async () => {}),
     signOut: vi.fn(async () => {}),
+    bubbleClick: vi.fn(),
   } satisfies XbpmBridge;
   window.xbpm = bridge;
   return {

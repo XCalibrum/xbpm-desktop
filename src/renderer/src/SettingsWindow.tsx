@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { fromKeyPress, label as shortcutLabel } from "@shared/accelerator";
-import type { AppState, Lang } from "@shared/types";
+import { normalizeApp } from "@shared/apps";
+import { TRIGGERS, type AppState, type Lang } from "@shared/types";
 import { Octopus } from "./Octopus";
 import { bridge, errorText, useT } from "./bridge";
 
@@ -112,9 +113,7 @@ function Shortcut({ state }: { state: AppState }) {
   };
 
   return (
-    <section aria-labelledby="s-calling">
-      <h2 id="s-calling">{t("settings.calling")}</h2>
-      <div className="field">
+    <div className="field">
         <span className="label" id="shortcut-label">
           {t("settings.shortcut")}
         </span>
@@ -141,7 +140,118 @@ function Shortcut({ state }: { state: AppState }) {
           </p>
         )}
         {state.selectionUnavailable && <p className="note">{t("settings.selectionUnavailable")}</p>}
-      </div>
+    </div>
+  );
+}
+
+function TriggerChoice({ state }: { state: AppState }) {
+  const t = useT(state.settings.lang);
+  const s = state.settings;
+  return (
+    <fieldset className="choice">
+      <legend>{t("settings.trigger")}</legend>
+      {TRIGGERS.map((trigger) => (
+        <label key={trigger} className="option">
+          <input
+            type="radio"
+            name="trigger"
+            value={trigger}
+            checked={s.trigger === trigger}
+            onChange={() => void bridge().saveSettings({ trigger })}
+            aria-describedby={`trigger-${trigger}-help`}
+          />
+          <span>
+            {t(`trigger.${trigger}`)}
+            <small id={`trigger-${trigger}-help`}>{t(`trigger.${trigger}.help`)}</small>
+          </span>
+        </label>
+      ))}
+      {s.trigger !== "shortcut" && state.mouseUnavailable && <p className="note">{t("settings.mouseUnavailable")}</p>}
+      {s.trigger !== "shortcut" && s.paused && !state.mouseUnavailable && (
+        <div className="row">
+          <p className="note">{t("settings.paused")}</p>
+          <button type="button" onClick={() => void bridge().saveSettings({ paused: false })}>
+            {t("settings.resume")}
+          </button>
+        </div>
+      )}
+    </fieldset>
+  );
+}
+
+function ExcludedApps({ state }: { state: AppState }) {
+  const t = useT(state.settings.lang);
+  const list = state.settings.excluded;
+  const [name, setName] = useState("");
+  const [problem, setProblem] = useState("");
+
+  const add = (e: FormEvent) => {
+    e.preventDefault();
+    const clean = normalizeApp(name);
+    if (!clean) {
+      setProblem(t("settings.excludedBad"));
+      return;
+    }
+    setProblem("");
+    setName("");
+    if (!list.includes(clean)) void bridge().saveSettings({ excluded: [...list, clean] });
+  };
+
+  return (
+    <div className="field">
+      <span className="label" id="excluded-label">
+        {t("settings.excluded")}
+      </span>
+      {list.length ? (
+        <ul className="chips" aria-labelledby="excluded-label">
+          {list.map((app) => (
+            <li key={app}>
+              {app}
+              <button
+                type="button"
+                className="chip-remove"
+                aria-label={t("settings.excludedRemove", { name: app })}
+                title={t("settings.excludedRemove", { name: app })}
+                onClick={() => void bridge().saveSettings({ excluded: list.filter((x) => x !== app) })}
+              >
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="muted">{t("settings.excludedEmpty")}</p>
+      )}
+      <form className="row" onSubmit={add} noValidate>
+        <input
+          aria-label={t("settings.excludedName")}
+          placeholder={t("settings.excludedPlaceholder")}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          aria-describedby="excluded-help"
+        />
+        <button type="submit" disabled={!name.trim()}>
+          {t("settings.excludedAdd")}
+        </button>
+      </form>
+      <small id="excluded-help">{t("settings.excludedHelp")}</small>
+      {problem && (
+        <p className="error" role="alert">
+          {problem}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function Calling({ state }: { state: AppState }) {
+  const t = useT(state.settings.lang);
+  return (
+    <section aria-labelledby="s-calling">
+      <h2 id="s-calling">{t("settings.calling")}</h2>
+      <TriggerChoice state={state} />
+      <Shortcut state={state} />
+      {state.settings.trigger !== "shortcut" && <ExcludedApps state={state} />}
     </section>
   );
 }
@@ -176,7 +286,7 @@ export function SettingsWindow({ state }: { state: AppState }) {
     <main className="settings">
       <Octopus mood={state.signingIn ? "busy" : state.account ? "happy" : "idle"} className="hero" />
       <Account state={state} />
-      <Shortcut state={state} />
+      <Calling state={state} />
       <AppOptions state={state} />
     </main>
   );

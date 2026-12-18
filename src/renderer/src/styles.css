@@ -137,7 +137,7 @@ body[data-view="octopus"] { background: transparent; overflow: hidden; user-sele
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; padding: 0 12px; }
 
-button:not(.icon):not(.process):not(.run-link):not(.idle):not(.link) {
+button:not(.icon):not(.process):not(.run-link):not(.idle):not(.link):not(.bubble):not(.chip-remove) {
   padding: 7px 14px;
   border: 1px solid var(--sea-line);
   border-radius: 8px;
@@ -174,20 +174,39 @@ body[data-view="settings"] { background: #f4f8fb; color: #10283a; }
 .settings .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .settings input[type="url"], .settings select { width: 100%; padding: 7px 9px; border: 1px solid #b9cfdc; border-radius: 8px; background: #fff; }
 .settings .field > label, .settings .field .label, .settings .field small, .settings .muted { color: #4a6476; }
-.settings button:not(.link) { border-color: #b9cfdc !important; background: #fff !important; }
+.settings button:not(.link):not(.chip-remove) { border-color: #b9cfdc !important; background: #fff !important; }
 .settings button.primary { background: #0f7a71 !important; border-color: #0f7a71 !important; color: #fff; align-self: flex-start; }
 .settings .error { color: #b3261e; }
 .settings .note { color: #8a5a00; }
 .check { display: flex; align-items: center; gap: 8px; }
 .keys { display: inline-block; padding: 6px 12px; border: 1px solid #b9cfdc; border-radius: 8px; background: #eef4f8; font-family: inherit; font-weight: 600; }
 .keys.recording { outline: 2px dashed #0f7a71; }
+.choice { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.choice legend { padding: 0; margin-bottom: 4px; font-size: 12px; color: #4a6476; }
+.option { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
+.option input { margin-top: 4px; }
+.option small { display: block; color: #4a6476; font-size: 12px; }
+.settings form.row { flex-wrap: nowrap; }
+.settings form.row input { flex: 1; min-width: 0; padding: 7px 9px; border: 1px solid #b9cfdc; border-radius: 8px; background: #fff; }
+.chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.chips li { display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px 2px 10px; border-radius: 999px; background: #eef4f8; border: 1px solid #d5e3ec; font-size: 13px; overflow-wrap: anywhere; }
+.settings .chip-remove { border: 0 !important; background: none !important; padding: 0 6px; font-size: 16px; line-height: 1; cursor: pointer; border-radius: 999px; }
+
+/* --- small octopus next to a selection --- */
+body[data-view="bubble"] { background: transparent; overflow: hidden; user-select: none; }
+.bubble { display: block; width: 100%; height: 100%; padding: 4px; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
+.bubble .octo { width: 100%; height: 100%; filter: drop-shadow(0 3px 4px rgb(4 30 66 / 0.5)); }
+.bubble:hover .octo { transform: scale(1.08); }
 
 @media (prefers-color-scheme: dark) {
+  .choice legend, .option small { color: var(--foam-muted); }
+  .settings form.row input { background: rgb(0 0 0 / 0.25); border-color: var(--sea-line); }
+  .chips li { background: rgb(0 0 0 / 0.25); border-color: var(--sea-line); }
   body[data-view="settings"] { background: var(--sea-deep); color: var(--foam); }
   .settings section { background: var(--sea); border-color: var(--sea-line); }
   .settings input[type="url"], .settings select { background: rgb(0 0 0 / 0.25); border-color: var(--sea-line); }
   .settings .field > label, .settings .field .label, .settings .field small, .settings .muted { color: var(--foam-muted); }
-  .settings button:not(.link) { border-color: var(--sea-line) !important; background: rgb(255 255 255 / 0.06) !important; }
+  .settings button:not(.link):not(.chip-remove) { border-color: var(--sea-line) !important; background: rgb(255 255 255 / 0.06) !important; }
   .settings button.primary { background: var(--accent) !important; border-color: var(--accent) !important; color: var(--accent-ink); }
   .settings .error { color: var(--danger); }
   .settings .note { color: #f5c451; }

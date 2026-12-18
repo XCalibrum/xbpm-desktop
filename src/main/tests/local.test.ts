@@ -27,6 +27,17 @@ describe("settings", () => {
     expect(store.get().recent).toEqual(["a", "b"]);
     expect(JSON.parse(readFileSync(file, "utf8")).recent).toEqual(["a", "b"]);
   });
+
+  it("checks the calling mode, the pause and the excluded apps", () => {
+    const base = defaults("pl");
+    expect(base).toMatchObject({ trigger: "selection", paused: false });
+    expect(base.excluded).toContain("keepass.exe");
+    const s = sanitize({ trigger: "always", paused: "yes", excluded: ["C:\\Tools\\KeePass.EXE", "keepass.exe", 5, " ", "Teams.exe"] }, base);
+    expect(s).toMatchObject({ trigger: "selection", paused: false, excluded: ["keepass.exe", "teams.exe"] });
+    expect(sanitize({ trigger: "ctrlRight", excluded: [] }, base)).toMatchObject({ trigger: "ctrlRight", excluded: [] });
+    // a file from part 1 has no new fields and gets the defaults
+    expect(sanitize({ server: "https://x" }, base).excluded).toEqual(base.excluded);
+  });
 });
 
 describe("vault", () => {
@@ -63,8 +74,16 @@ function fakeUser32(heldFor = 0) {
     IsWindow: (h) => h === "hwnd-1",
     GetAsyncKeyState: (vk) => (vk === VK.MENU && polls++ < heldFor ? 0x8000 : 0),
     keybd_event: (vk, _s, flags) => events.push(`${vk.toString(16)}${flags & 2 ? "↑" : "↓"}`),
+    address: (h) => BigInt(String(h).length),
+    GetWindowThreadProcessId: (h, pid) => {
+      pid[0] = h === "hwnd-1" ? 4242 : 0;
+      return h === "hwnd-1" ? 77 : 0;
+    },
+    threadMenuFlags: (thread) => (thread === 77 ? menuFlags : 0),
+    processPath: (pid) => (pid === 4242 ? "C:\\Program Files\\KeePass\\KeePass.exe" : ""),
   };
-  return { u, events };
+  let menuFlags = 0;
+  return { u, events, menu: (flags: number) => (menuFlags = flags) };
 }
 
 describe("keyboard", () => {
@@ -86,6 +105,27 @@ describe("keyboard", () => {
     expect(kb.focus("hwnd-1")).toBe(true);
     expect(kb.focus("closed")).toBe(false);
   });
+
+  it("names the program of a window and sees its context menu", () => {
+    const { u, menu } = fakeUser32();
+    const kb = createKeyboard(u);
+    expect(kb.appOf("hwnd-1")).toEqual({ pid: 4242, exe: "C:\\Program Files\\KeePass\\KeePass.exe" });
+    expect(kb.appOf("gone")).toEqual({ pid: 0, exe: "" });
+    expect(kb.menuOpen("hwnd-1")).toBe(false);
+    menu(0x10);
+    expect(kb.menuOpen("hwnd-1")).toBe(true);
+    expect(kb.menuOpen("gone")).toBe(false);
+  });
+
+  it("compares windows by handle value and presses Escape after the keys are released", async () => {
+    const { u, events } = fakeUser32(2);
+    const kb = createKeyboard(u, { step: 1 });
+    expect(kb.same("hwnd-1", "hwnd-2")).toBe(true); // same length, so the same fake address
+    expect(kb.same("hwnd-1", "other")).toBe(false);
+    expect(kb.same(null, "hwnd-1")).toBe(false);
+    await kb.escape();
+    expect(events).toEqual(["1b↓", "1b↑"]);
+  });
 });
 
 describe("selection", () => {
@@ -105,6 +145,10 @@ describe("selection", () => {
     const keyboard = {
       foreground: () => null,
       focus: () => true,
+      same: () => false,
+      appOf: () => ({ pid: 0, exe: "" }),
+      menuOpen: () => false,
+      escape: async () => {},
       paste: async () => {},
       copy: vi.fn(async () => {
         if (copied) setTimeout(() => (content = [copied]), 5);

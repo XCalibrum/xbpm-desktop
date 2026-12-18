@@ -178,4 +178,43 @@ describe("settings window", () => {
     await userEvent.click(screen.getByRole("button", { name: "Wyloguj" }));
     expect(fake.bridge.signOut).toHaveBeenCalled();
   });
+
+  it("chooses how to call the octopus and resumes a pause", async () => {
+    const state = makeState();
+    const fake = installBridge({ ...state, settings: { ...state.settings, paused: true } });
+    render(<App view="settings" />);
+    expect(await screen.findByLabelText(/Po zaznaczeniu/)).toBeChecked();
+    expect(screen.getByText(/wstrzymane/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Wznów" }));
+    expect(fake.bridge.saveSettings).toHaveBeenCalledWith({ paused: false });
+    await userEvent.click(screen.getByLabelText(/Ctrl \+ prawy przycisk/));
+    expect(fake.bridge.saveSettings).toHaveBeenCalledWith({ trigger: "ctrlRight" });
+    act(() => fake.push({ settings: { ...state.settings, trigger: "shortcut" } }));
+    expect(screen.queryByText("Wykluczone aplikacje")).not.toBeInTheDocument();
+    act(() => fake.push({ settings: state.settings, mouseUnavailable: true }));
+    expect(screen.getByText(/Śledzenie myszy nie działa/)).toBeInTheDocument();
+  });
+
+  it("adds and removes excluded apps", async () => {
+    const fake = installBridge(makeState());
+    render(<App view="settings" />);
+    const input = await screen.findByLabelText("Nazwa programu");
+    await userEvent.type(input, "C:\\Tools\\Signal.EXE");
+    await userEvent.click(screen.getByRole("button", { name: "Dodaj" }));
+    expect(fake.bridge.saveSettings).toHaveBeenCalledWith({ excluded: ["keepass.exe", "signal.exe"] });
+    await userEvent.type(input, "...");
+    await userEvent.click(screen.getByRole("button", { name: "Dodaj" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/nazwę pliku programu/);
+    await userEvent.click(screen.getByRole("button", { name: "Usuń keepass.exe" }));
+    expect(fake.bridge.saveSettings).toHaveBeenCalledWith({ excluded: [] });
+  });
+});
+
+describe("small octopus next to a selection", () => {
+  it("opens the panel on click", async () => {
+    const fake = installBridge(makeState({ mode: "idle" }));
+    render(<App view="bubble" />);
+    await userEvent.click(await screen.findByRole("button", { name: "Uruchom proces XBPM na zaznaczonym tekście" }));
+    expect(fake.bridge.bubbleClick).toHaveBeenCalled();
+  });
 });

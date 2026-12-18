@@ -24,9 +24,10 @@ export const CH = {
   signIn: "auth:signin",
   cancelSignIn: "auth:cancel",
   signOut: "auth:signout",
+  bubbleClick: "bubble:click",
 } as const;
 
-export type SettingsPatch = Partial<Pick<Settings, "lang" | "autostart" | "showOctopus">>;
+export type SettingsPatch = Partial<Pick<Settings, "lang" | "autostart" | "showOctopus" | "trigger" | "excluded" | "paused">>;
 
 /** What the windows can ask the main process for (`window.xbpm`). */
 export interface XbpmBridge {
@@ -53,4 +54,6 @@ export interface XbpmBridge {
   signIn(server: string): Promise<Result<Account>>;
   cancelSignIn(): Promise<void>;
   signOut(): Promise<void>;
+  /** The small octopus next to a selection was clicked. */
+  bubbleClick(): void;
 }
