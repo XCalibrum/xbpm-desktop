@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { label as shortcutLabel } from "@shared/accelerator";
-import { TERMINAL, type AppState, type BridgeError, type ChannelProcess, type ProcessField, type TrackedRun } from "@shared/types";
+import { TERMINAL, type AppState, type BridgeError, type ChannelProcess, type HistoryEntry, type ProcessField, type TrackedRun } from "@shared/types";
+import { Icon, IconButton } from "./Icons";
 import { NeuroOctopus } from "./NeuroOctopus";
 import type { Opening } from "./OctopusWindow";
+import type { TextKey } from "@shared/i18n";
 import { bridge, errorText, useT, type T } from "./bridge";
 
-type View = { kind: "list" } | { kind: "form"; process: ChannelProcess } | { kind: "run"; runId: string } | { kind: "background" };
+type View = { kind: "list" } | { kind: "form"; process: ChannelProcess } | { kind: "run"; runId: string } | { kind: "background" } | { kind: "history" };
 
 type Loaded = { status: "loading" } | { status: "ready"; items: ChannelProcess[] } | { status: "error"; error: BridgeError };
 
@@ -18,6 +20,20 @@ export function matches(process: ChannelProcess, query: string): boolean {
   const q = query.trim().toLocaleLowerCase();
   if (!q) return true;
   return `${process.name} ${process.description}`.toLocaleLowerCase().includes(q);
+}
+
+const QUICK = 5;
+
+/** First letter of a process name for its tile. */
+export function initial(name: string): string {
+  return ([...name.trim()][0] ?? "?").toLocaleUpperCase();
+}
+
+/** A stable soft color for a process name, so the same process always looks the same. */
+export function tint(name: string): string {
+  let h = 0;
+  for (const ch of name) h = (h * 31 + ch.codePointAt(0)!) % 360;
+  return `hsl(${h} 60% 72%)`;
 }
 
 function initialValues(process: ChannelProcess): Record<string, unknown> {
@@ -129,22 +145,115 @@ function RunView({ run, t, onBack }: { run: TrackedRun; t: T; onBack: () => void
       <div className="actions">
         {run.status === "succeeded" && run.result && (
           <>
-            <button type="button" className="primary" onClick={() => void copy()}>
-              {copied ? t("panel.copied") : t("panel.copy")}
-            </button>
-            {run.canPaste && (
-              <button type="button" onClick={() => void bridge().pasteBack(run.result)}>
-                {t("panel.paste")}
-              </button>
-            )}
+            <IconButton icon={copied ? "check" : "copy"} label={copied ? t("panel.copied") : t("panel.copy")} primary onClick={() => void copy()} />
+            {run.canPaste && <IconButton icon="paste" label={t("panel.paste")} onClick={() => void bridge().pasteBack(run.result)} />}
           </>
         )}
-        <button type="button" onClick={() => void bridge().openRun(run.id)}>
-          {t("panel.open")}
-        </button>
-        <button type="button" onClick={onBack}>
-          {t("panel.back")}
-        </button>
+        <IconButton icon="open" label={t("panel.open")} onClick={() => void bridge().openRun(run.id)} />
+        <span className="spacer" />
+        <IconButton icon="back" label={t("panel.back")} onClick={onBack} />
+      </div>
+    </section>
+  );
+}
+
+function HistoryView({ state, t, onBack }: { state: AppState; t: T; onBack: () => void }) {
+  const [entries, setEntries] = useState<HistoryEntry[] | null>(null);
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState<string | null>(null);
+  const [copied, setCopied] = useState("");
+  const off = state.settings.historyLimit <= 0;
+
+  useEffect(() => {
+    let alive = true;
+    void bridge()
+      .history()
+      .then((list) => alive && setEntries(list));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const shown = useMemo(() => {
+    const q = query.trim().toLocaleLowerCase();
+    return (entries ?? []).filter((e) => !q || `${e.name} ${e.input} ${e.result}`.toLocaleLowerCase().includes(q));
+  }, [entries, query]);
+
+  const remove = async (id: string) => {
+    await bridge().historyRemove(id);
+    setEntries((list) => (list ?? []).filter((e) => e.id !== id));
+    setOpen(null);
+  };
+  const clear = async () => {
+    await bridge().historyClear();
+    setEntries([]);
+  };
+  const copy = async (key: string, text: string) => {
+    await bridge().copy(text);
+    setCopied(key);
+  };
+  const when = (ms: number) => new Date(ms).toLocaleString(state.settings.lang);
+  const status = (s: string) => t(`panel.status.${s}` as TextKey);
+
+  const entry = open ? entries?.find((e) => e.id === open) : undefined;
+  if (entry) {
+    return (
+      <section className="entry" aria-label={entry.name}>
+        <h2>{entry.name}</h2>
+        <p className="muted">
+          {when(entry.startedAt)} · {status(entry.status)}
+        </p>
+        {entry.input && (
+          <>
+            <h3>{t("panel.input")}</h3>
+            <div className="result" tabIndex={0}>
+              {entry.input}
+            </div>
+          </>
+        )}
+        <h3>{t("panel.result")}</h3>
+        <div className="result" tabIndex={0}>
+          {entry.result || entry.error || <span className="muted">{t("panel.noResult")}</span>}
+        </div>
+        <div className="actions">
+          {entry.result && (
+            <IconButton icon={copied === entry.id ? "check" : "copy"} label={copied === entry.id ? t("panel.copied") : t("panel.copy")} primary onClick={() => void copy(entry.id, entry.result)} />
+          )}
+          {entry.input && (
+            <IconButton icon={copied === `${entry.id}-in` ? "check" : "paste"} label={t("panel.copyInput")} onClick={() => void copy(`${entry.id}-in`, entry.input)} />
+          )}
+          {entry.url && <IconButton icon="open" label={t("panel.open")} onClick={() => void bridge().openRun(entry.id)} />}
+          <IconButton icon="trash" label={t("panel.historyDelete")} onClick={() => void remove(entry.id)} />
+          <span className="spacer" />
+          <IconButton icon="back" label={t("panel.back")} onClick={() => setOpen(null)} />
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section className="entry" aria-label={t("panel.history")}>
+      <input type="search" className="search" placeholder={t("panel.historySearch")} aria-label={t("panel.historySearch")} value={query} onChange={(e) => setQuery(e.target.value)} />
+      {off && <p className="muted">{t("panel.historyOff")}</p>}
+      {entries !== null && shown.length === 0 && !off && <p className="muted">{entries.length ? t("panel.noMatch", { query }) : t("panel.historyEmpty")}</p>}
+      <ul className="history-list">
+        {shown.map((e) => (
+          <li key={e.id}>
+            <button type="button" className="run-link" onClick={() => setOpen(e.id)} title={status(e.status)}>
+              <span className="line">
+                <span className={`dot ${e.status}`} aria-hidden />
+                <span className="name">{e.name}</span>
+                <span className="muted">{when(e.startedAt)}</span>
+              </span>
+              <span className="sub">{(e.result || e.input || e.error || "").replace(/\s+/g, " ").slice(0, 120)}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="actions">
+        {entries && entries.length > 0 && <IconButton icon="trash" label={t("panel.historyClear")} onClick={() => void clear()} />}
+        <span className="spacer" />
+        <IconButton icon="back" label={t("panel.back")} onClick={onBack} />
       </div>
     </section>
   );
@@ -199,6 +308,14 @@ export function Panel({ state, opening }: { state: AppState; opening: Opening })
   );
 
   const recentRuns = state.runs.slice(0, 5);
+  const quick = useMemo(() => {
+    if (loaded.status !== "ready") return [];
+    const byId = new Map(loaded.items.map((p) => [p.id, p]));
+    return state.settings.recent
+      .map((id) => byId.get(id))
+      .filter((p): p is ChannelProcess => p !== undefined)
+      .slice(0, QUICK);
+  }, [loaded, state.settings.recent]);
 
   const run = async (process: ChannelProcess, extra: Record<string, unknown>) => {
     const inputField = process.inputs.find((f) => f.key === process.input_key);
@@ -208,7 +325,7 @@ export function Panel({ state, opening }: { state: AppState; opening: Opening })
     }
     setBusy(true);
     setProblem("");
-    const r = await bridge().start({ processId: process.id, text, values: extra, canPaste: fromSelection });
+    const r = await bridge().start({ processId: process.id, text, values: extra, canPaste: fromSelection && opening.capture?.editable !== "no" });
     setBusy(false);
     if (!r.ok) {
       setProblem(errorText(t, r.error));
@@ -253,11 +370,14 @@ export function Panel({ state, opening }: { state: AppState; opening: Opening })
       <header>
         <NeuroOctopus mood={busy ? "busy" : "idle"} className="mini" />
         <strong>{t("app.name")}</strong>
+        <button type="button" className="icon" aria-label={t("panel.history")} title={t("panel.history")} onClick={() => setView(view.kind === "history" ? { kind: "list" } : { kind: "history" })}>
+          <Icon name="history" />
+        </button>
         <button type="button" className="icon" aria-label={t("tray.settings")} title={t("tray.settings")} onClick={() => bridge().openSettings()}>
-          ⚙
+          <Icon name="settings" />
         </button>
         <button type="button" className="icon" aria-label={t("panel.close")} title={t("panel.close")} onClick={() => bridge().closePanel()}>
-          ✕
+          <Icon name="close" />
         </button>
       </header>
 
@@ -270,6 +390,8 @@ export function Panel({ state, opening }: { state: AppState; opening: Opening })
         </section>
       ) : view.kind === "run" && shown ? (
         <RunView run={shown} t={t} onBack={() => setView({ kind: "list" })} />
+      ) : view.kind === "history" ? (
+        <HistoryView state={state} t={t} onBack={() => setView({ kind: "list" })} />
       ) : view.kind === "background" ? (
         <section className="empty" aria-live="polite">
           <NeuroOctopus mood="busy" className="big" />
@@ -320,10 +442,25 @@ export function Panel({ state, opening }: { state: AppState; opening: Opening })
               if (e.key === "Enter" && visible[0]) choose(visible[0]);
             }}
           />
+          {fromSelection && opening.capture?.editable === "no" && <p className="muted">{t("panel.readOnly")}</p>}
           {problem && (
             <p className="error" role="alert">
               {problem}
             </p>
+          )}
+          {quick.length > 0 && !query.trim() && (
+            <div className="quick" role="group" aria-label={t("panel.quick")}>
+              {quick.map((p) => (
+                <button key={p.id} type="button" className="tile" disabled={busy} title={p.description ? `${p.name}: ${p.description}` : p.name} aria-label={p.name} onClick={() => choose(p)}>
+                  <span className="badge-ico" style={{ background: tint(p.name) }} aria-hidden>
+                    {initial(p.name)}
+                  </span>
+                  <span className="label" aria-hidden>
+                    {p.name}
+                  </span>
+                </button>
+              ))}
+            </div>
           )}
           <ul className="processes" aria-label={t("panel.processes")} aria-busy={loaded.status === "loading"}>
             {loaded.status === "loading" && <li className="muted">{t("panel.loading")}</li>}

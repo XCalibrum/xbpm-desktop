@@ -1,4 +1,4 @@
-import type { Account, AppState, Capture, ChannelProcess, Result, Settings, StartRequest, TrackedRun } from "./types";
+import type { Account, AppState, Capture, ChannelProcess, HistoryEntry, Result, Settings, StartRequest, TrackedRun } from "./types";
 
 /** IPC channel names. Every invoke handler checks that the call comes from one of the app's own pages. */
 export const CH = {
@@ -26,9 +26,12 @@ export const CH = {
   signOut: "auth:signout",
   bubbleClick: "bubble:click",
   installUpdate: "update:install",
+  history: "history:list",
+  historyRemove: "history:remove",
+  historyClear: "history:clear",
 } as const;
 
-export type SettingsPatch = Partial<Pick<Settings, "lang" | "langAuto" | "autostart" | "showOctopus" | "trigger" | "excluded" | "paused">>;
+export type SettingsPatch = Partial<Pick<Settings, "lang" | "langAuto" | "autostart" | "showOctopus" | "trigger" | "excluded" | "paused" | "historyLimit">>;
 
 /** What the windows can ask the main process for (`window.xbpm`). */
 export interface XbpmBridge {
@@ -59,4 +62,8 @@ export interface XbpmBridge {
   bubbleClick(): void;
   /** Quits, installs the downloaded version and starts it. */
   installUpdate(): Promise<void>;
+  /** Finished and running runs kept on disk, newest first. */
+  history(): Promise<HistoryEntry[]>;
+  historyRemove(id: string): Promise<void>;
+  historyClear(): Promise<void>;
 }

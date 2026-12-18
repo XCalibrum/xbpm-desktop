@@ -1,0 +1,44 @@
+/** Small line icons (24 x 24, drawn with the text color). Every use sits in a button that carries the text label. */
+const PATHS = {
+  copy: "M9 9h10v11H9zM5 15V4h10",
+  check: "M5 12.5l4.5 4.5L19 7.5",
+  paste: "M9 4h6v3H9zM7 5.5H5v15h14v-15h-2M9 12h6M9 16h4",
+  open: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
+  back: "M10 6l-6 6 6 6M4 12h16",
+  history: "M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4M12 8v4.5l3 2",
+  trash: "M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v6M14 11v6",
+  settings: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM19 12l2-1-1-3-2 .3-1.3-1.6.3-2-3-1-1 1.8h-2L9.9 2.7l-3 1 .3 2L5.9 7.3 3.9 7l-1 3 2 1v2l-2 1 1 3 2-.3 1.3 1.6-.3 2 3 1 1-1.8h2l1 1.8 3-1-.3-2 1.3-1.6 2 .3 1-3-2-1Z",
+  close: "M6 6l12 12M18 6L6 18",
+  play: "M8 5l11 7-11 7z",
+} as const;
+
+export type IconName = keyof typeof PATHS;
+
+export function Icon({ name }: { name: IconName }) {
+  return (
+    <svg className="ico" viewBox="0 0 24 24" aria-hidden>
+      <path d={PATHS[name]} />
+    </svg>
+  );
+}
+
+/** A square button with an icon. The text shows as a tooltip and is what screen readers read. */
+export function IconButton({
+  icon,
+  label,
+  onClick,
+  primary,
+  disabled,
+}: {
+  icon: IconName;
+  label: string;
+  onClick: () => void;
+  primary?: boolean;
+  disabled?: boolean;
+}) {
+  return (
+    <button type="button" className={primary ? "icon-btn primary" : "icon-btn"} aria-label={label} title={label} onClick={onClick} disabled={disabled}>
+      <Icon name={icon} />
+    </button>
+  );
+}

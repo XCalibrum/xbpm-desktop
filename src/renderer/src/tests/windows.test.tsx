@@ -57,6 +57,49 @@ describe("octopus panel", () => {
     expect(fake.bridge.start).toHaveBeenCalledWith(expect.objectContaining({ text: "abcd", canPaste: false }));
   });
 
+  it("does not offer paste back when the selection is read only", async () => {
+    const fake = await openPanel();
+    act(() => fake.capture({ text: "abc", fromSelection: true, editable: "no" }));
+    expect(await screen.findByText(/tylko do odczytu/)).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: /Popraw angielski/ }));
+    expect(fake.bridge.start).toHaveBeenCalledWith(expect.objectContaining({ text: "abc", canPaste: false }));
+  });
+
+  it("offers paste back in an editable field and when the app does not tell", async () => {
+    const fake = await openPanel();
+    act(() => fake.capture({ text: "abc", fromSelection: true, editable: "yes" }));
+    await userEvent.click(await screen.findByRole("button", { name: /Popraw angielski/ }));
+    expect(fake.bridge.start).toHaveBeenCalledWith(expect.objectContaining({ canPaste: true }));
+  });
+
+  it("shows the recently used processes as icon tiles with the name on hover", async () => {
+    const fake = await openPanel();
+    act(() => fake.push({ settings: { ...makeState().settings, recent: ["p2", "p1", "gone"] } }));
+    const group = await screen.findByRole("group", { name: "Ostatnie procesy" });
+    const tiles = within(group).getAllByRole("button");
+    expect(tiles.map((b) => b.getAttribute("aria-label"))).toEqual(["Odpowiedz z wiedzy", "Popraw angielski"]);
+    expect(tiles[0]).toHaveAttribute("title", "Odpowiedz z wiedzy: Szuka w bazie wiedzy");
+  });
+
+  it("opens the history, finds an entry, shows it and removes it", async () => {
+    const fake = await openPanel();
+    fake.bridge.history.mockResolvedValue([
+      { id: "h1", processId: "p1", name: "Popraw angielski", status: "succeeded", input: "Teh fox", result: "The fox", error: null, url: "https://xbpm.example.com/runs/h1", startedAt: 1_700_000_000_000 },
+      { id: "h2", processId: "p2", name: "Odpowiedz z wiedzy", status: "interrupted", input: "", result: "", error: null, url: "", startedAt: 1_700_000_100_000 },
+    ]);
+    await userEvent.click(await screen.findByRole("button", { name: "Historia" }));
+    const list = await screen.findByRole("list");
+    expect(within(list).getAllByRole("button")).toHaveLength(2);
+    await userEvent.type(screen.getByRole("searchbox", { name: "Szukaj w historii" }), "fox");
+    expect(within(screen.getByRole("list")).getAllByRole("button")).toHaveLength(1);
+    await userEvent.click(within(screen.getByRole("list")).getByRole("button"));
+    expect(screen.getByText("Teh fox")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Kopiuj" }));
+    expect(fake.bridge.copy).toHaveBeenCalledWith("The fox");
+    await userEvent.click(screen.getByRole("button", { name: "Usuń z historii" }));
+    expect(fake.bridge.historyRemove).toHaveBeenCalledWith("h1");
+  });
+
   it("asks for the text when the process needs it", async () => {
     const fake = await openPanel();
     await userEvent.click(await screen.findByRole("button", { name: /Popraw angielski/ }));
@@ -180,6 +223,10 @@ describe("settings window", () => {
     await openTab("Aplikacja");
     await userEvent.click(screen.getByLabelText("Uruchamiaj przy starcie systemu"));
     expect(fake.bridge.saveSettings).toHaveBeenCalledWith({ autostart: true });
+    await userEvent.selectOptions(screen.getByLabelText("Ile ostatnich uruchomień pamiętać"), "200");
+    expect(fake.bridge.saveSettings).toHaveBeenCalledWith({ historyLimit: 200 });
+    await userEvent.click(screen.getByRole("button", { name: "Wyczyść historię" }));
+    expect(fake.bridge.historyClear).toHaveBeenCalled();
     await openTab("Wywołanie");
     await userEvent.selectOptions(screen.getByLabelText("Język"), "en");
     expect(fake.bridge.saveSettings).toHaveBeenCalledWith({ lang: "en" });

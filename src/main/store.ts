@@ -3,7 +3,7 @@ import { dirname } from "node:path";
 import { DEFAULT_SHORTCUT } from "@shared/accelerator";
 import { DEFAULT_EXCLUDED, cleanExcluded } from "@shared/apps";
 import { isLang } from "@shared/i18n";
-import { TRIGGERS, type Lang, type Settings, type Trigger } from "@shared/types";
+import { DEFAULT_HISTORY_LIMIT, TRIGGERS, type Lang, type Settings, type Trigger } from "@shared/types";
 import type { TokenVault } from "./client";
 
 const MAX_RECENT = 8;
@@ -21,6 +21,7 @@ export function defaults(lang: Lang): Settings {
     trigger: "selection",
     excluded: [...DEFAULT_EXCLUDED],
     paused: false,
+    historyLimit: DEFAULT_HISTORY_LIMIT,
   };
 }
 
@@ -45,11 +46,15 @@ export function sanitize(raw: unknown, fallback: Settings): Settings {
     trigger: TRIGGERS.includes(o.trigger as Trigger) ? (o.trigger as Trigger) : fallback.trigger,
     excluded: Array.isArray(o.excluded) ? cleanExcluded(o.excluded) : [...fallback.excluded],
     paused: typeof o.paused === "boolean" ? o.paused : fallback.paused,
+    historyLimit:
+      typeof o.historyLimit === "number" && Number.isFinite(o.historyLimit)
+        ? Math.min(5000, Math.max(0, Math.round(o.historyLimit)))
+        : fallback.historyLimit,
   };
 }
 
 /** Writes through a temporary file, so a crash never leaves half a file. */
-function writeAtomic(file: string, data: string | Buffer): void {
+export function writeAtomic(file: string, data: string | Buffer): void {
   mkdirSync(dirname(file), { recursive: true });
   const tmp = `${file}.tmp`;
   writeFileSync(tmp, data);

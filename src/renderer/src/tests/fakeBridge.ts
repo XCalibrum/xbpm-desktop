@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 import type { XbpmBridge } from "@shared/bridge";
-import type { Account, AppState, Capture, ChannelProcess, Result, StartRequest, TrackedRun } from "@shared/types";
+import type { Account, AppState, Capture, ChannelProcess, HistoryEntry, Result, StartRequest, TrackedRun } from "@shared/types";
 import { DEFAULT_SHORTCUT } from "@shared/accelerator";
 
 export const PROCESSES: ChannelProcess[] = [
@@ -41,6 +41,7 @@ export function makeState(patch: Partial<AppState> = {}): AppState {
       trigger: "selection",
       excluded: ["keepass.exe"],
       paused: false,
+      historyLimit: 100,
     },
     account: { username: "anna", display_name: "Anna Nowak" },
     signingIn: false,
@@ -103,6 +104,9 @@ export function installBridge(state: AppState) {
     signOut: vi.fn(async () => {}),
     bubbleClick: vi.fn(),
     installUpdate: vi.fn(async () => {}),
+    history: vi.fn(async (): Promise<HistoryEntry[]> => []),
+    historyRemove: vi.fn(async (_id: string) => {}),
+    historyClear: vi.fn(async () => {}),
   } satisfies XbpmBridge;
   window.xbpm = bridge;
   return {

@@ -7,14 +7,16 @@ import { parentPort } from "node:worker_threads";
 import koffi from "koffi";
 
 /** `pid`: process of the focused element (the caller checks it is the app in front). */
-export type Selection = { status: "text"; text: string; pid: number } | { status: "none" } | { status: "unknown" };
+export type Selection = { status: "text"; text: string; pid: number; editable: "yes" | "no" | "unknown" } | { status: "none" } | { status: "unknown" };
 export type UiaMessage = { type: "ready"; ok: boolean } | { type: "result"; id: number; selection: Selection };
 
 const MAX_TEXT = 20_000;
+const UIA_ValuePatternId = 10002;
 const UIA_TextPatternId = 10014;
 const CLSID_CUIAutomation8 = "E22AD333-B25F-460C-83D0-0581107395C9";
 const IID_IUIAutomation2 = "34723AFF-0C9D-49D0-9896-7AB52DF8CD8A";
 const IID_IUIAutomationTextPattern = "32EBA289-3583-42C9-9C59-3B6D9A1E9B6A";
+const IID_IUIAutomationValuePattern = "A94CD8B1-0844-4CD6-9D2D-640537AB39E9";
 
 // vtable slots (IUnknown takes 0 to 2)
 const RELEASE = 2;
@@ -25,6 +27,7 @@ const ELEMENT_GET_CURRENT_PATTERN_AS = 14;
 const ELEMENT_GET_CURRENT_PROCESS_ID = 20;
 const ELEMENT_GET_CURRENT_IS_PASSWORD = 35;
 const TEXT_PATTERN_GET_SELECTION = 5;
+const VALUE_PATTERN_GET_IS_READ_ONLY = 5;
 const RANGE_ARRAY_GET_LENGTH = 3;
 const RANGE_ARRAY_GET_ELEMENT = 4;
 const RANGE_GET_TEXT = 12;
@@ -85,6 +88,7 @@ function setup(): () => Selection {
   call(automation, AUTOMATION2_PUT_CONNECTION_TIMEOUT, P.putUint, 500);
   call(automation, AUTOMATION2_PUT_TRANSACTION_TIMEOUT, P.putUint, 500);
   const textPatternIid = guid(IID_IUIAutomationTextPattern);
+  const valuePatternIid = guid(IID_IUIAutomationValuePattern);
 
   return () => {
     const held: unknown[] = [];
@@ -123,7 +127,16 @@ function setup(): () => Selection {
         left -= part.length;
       }
       const text = parts.join("\n").slice(0, MAX_TEXT);
-      return text.trim() ? { status: "text", text, pid: pid[0] ?? 0 } : { status: "none" };
+      if (!text.trim()) return { status: "none" };
+      // the value pattern tells a field that takes typing from a read only text (a page, a label); many apps do not
+      // offer it, then the answer stays unknown
+      let editable: "yes" | "no" | "unknown" = "unknown";
+      const value = get(element, ELEMENT_GET_CURRENT_PATTERN_AS, P.patternAs, UIA_ValuePatternId, valuePatternIid);
+      if (value) {
+        const readOnly = [1];
+        if (call(value, VALUE_PATTERN_GET_IS_READ_ONLY, P.int, readOnly) === 0) editable = readOnly[0] === 0 ? "yes" : "no";
+      }
+      return { status: "text", text, pid: pid[0] ?? 0, editable };
     } catch {
       return { status: "unknown" };
     } finally {

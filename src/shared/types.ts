@@ -30,6 +30,25 @@ export interface Settings {
   excluded: string[];
   /** Mouse calling paused from the tray (the shortcut still works). */
   paused: boolean;
+  /** How many finished runs the history on disk keeps (0 turns it off). */
+  historyLimit: number;
+}
+
+/** Choices offered for the length of the history. */
+export const HISTORY_LIMITS: readonly number[] = [0, 50, 100, 200, 500, 1000];
+export const DEFAULT_HISTORY_LIMIT = 100;
+
+/** A run kept on disk, plain text (not encrypted). */
+export interface HistoryEntry {
+  id: string;
+  processId: string;
+  name: string;
+  status: RunStatus;
+  input: string;
+  result: string;
+  error: string | null;
+  url: string;
+  startedAt: number;
 }
 
 export interface Account {
@@ -102,11 +121,16 @@ export interface TrackedRun {
   seen: boolean;
 }
 
+/** Whether the selection sits in a place where text can be typed: yes, no (read only) or the app does not tell. */
+export type Editable = "yes" | "no" | "unknown";
+
 /** Text captured when the octopus was called. */
 export interface Capture {
   text: string;
   /** True when the text was selected in another window (the result can replace it). */
   fromSelection: boolean;
+  /** Missing counts as unknown. A read only selection cannot be replaced. */
+  editable?: Editable;
 }
 
 export type OctoMode = "idle" | "panel";

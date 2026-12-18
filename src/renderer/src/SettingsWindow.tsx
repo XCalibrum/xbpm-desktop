@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { fromKeyPress, label as shortcutLabel } from "@shared/accelerator";
 import { normalizeApp } from "@shared/apps";
 import { LANGS } from "@shared/i18n";
-import { TRIGGERS, type AppState, type Lang } from "@shared/types";
+import { HISTORY_LIMITS, TRIGGERS, type AppState, type Lang } from "@shared/types";
 import { NeuroOctopus } from "./NeuroOctopus";
 import { bridge, errorText, useT } from "./bridge";
 
@@ -150,7 +150,7 @@ function TriggerChoice({ state }: { state: AppState }) {
   const s = state.settings;
   return (
     <fieldset className="choice">
-      <legend>{t("settings.trigger")}</legend>
+      <legend className="sr-only">{t("settings.trigger")}</legend>
       {TRIGGERS.map((trigger) => (
         <label key={trigger} className="option">
           <input
@@ -200,7 +200,7 @@ function ExcludedApps({ state }: { state: AppState }) {
 
   return (
     <div className="field">
-      <span className="label" id="excluded-label">
+      <span className="label sr-only" id="excluded-label">
         {t("settings.excluded")}
       </span>
       {list.length ? (
@@ -252,7 +252,6 @@ function Language({ state }: { state: AppState }) {
     void bridge().saveSettings(value === "auto" ? { langAuto: true } : { lang: value as Lang });
   return (
     <div className="field">
-      <h3 id="s-lang">{t("settings.languageSection")}</h3>
       <label htmlFor="lang">{t("settings.language")}</label>
       <select id="lang" value={s.langAuto ? "auto" : s.lang} onChange={(e) => change(e.target.value)}>
         <option value="auto">{t("settings.languageAuto")}</option>
@@ -270,13 +269,23 @@ function Language({ state }: { state: AppState }) {
 function Calling({ state }: { state: AppState }) {
   const t = useT(state.settings.lang);
   return (
-    <section aria-labelledby="s-calling">
-      <h2 id="s-calling">{t("settings.calling")}</h2>
-      <TriggerChoice state={state} />
-      <Shortcut state={state} />
-      {state.settings.trigger !== "shortcut" && <ExcludedApps state={state} />}
-      <Language state={state} />
-    </section>
+    <>
+      <section aria-labelledby="s-trigger">
+        <h2 id="s-trigger">{t("settings.trigger")}</h2>
+        <TriggerChoice state={state} />
+        <Shortcut state={state} />
+      </section>
+      {state.settings.trigger !== "shortcut" && (
+        <section aria-labelledby="s-excluded">
+          <h2 id="s-excluded">{t("settings.excluded")}</h2>
+          <ExcludedApps state={state} />
+        </section>
+      )}
+      <section aria-labelledby="s-lang">
+        <h2 id="s-lang">{t("settings.languageSection")}</h2>
+        <Language state={state} />
+      </section>
+    </>
   );
 }
 
@@ -302,6 +311,49 @@ function AppOptions({ state }: { state: AppState }) {
           </button>
         </div>
       ) : null}
+    </section>
+  );
+}
+
+function HistorySettings({ state }: { state: AppState }) {
+  const t = useT(state.settings.lang);
+  const [cleared, setCleared] = useState(false);
+  return (
+    <section aria-labelledby="s-history">
+      <h2 id="s-history">{t("settings.history")}</h2>
+      <div className="field">
+        <label htmlFor="history-limit">{t("settings.historyLimit")}</label>
+        <select
+          id="history-limit"
+          value={state.settings.historyLimit}
+          onChange={(e) => void bridge().saveSettings({ historyLimit: Number(e.target.value) })}
+          aria-describedby="history-help"
+        >
+          {HISTORY_LIMITS.map((n) => (
+            <option key={n} value={n}>
+              {n === 0 ? t("settings.historyOff") : n}
+            </option>
+          ))}
+        </select>
+        <small id="history-help">{t("settings.historyHelp")}</small>
+      </div>
+      <div className="row">
+        <button
+          type="button"
+          onClick={() => {
+            void bridge()
+              .historyClear()
+              .then(() => setCleared(true));
+          }}
+        >
+          {t("settings.historyClear")}
+        </button>
+        {cleared && (
+          <span className="muted" role="status">
+            {t("settings.historyCleared")}
+          </span>
+        )}
+      </div>
     </section>
   );
 }
@@ -365,7 +417,12 @@ export function SettingsWindow({ state }: { state: AppState }) {
       <main className="settings" id="tab-body" role="tabpanel" aria-labelledby={`tab-${tab}`}>
         {tab === "account" && <Account state={state} />}
         {tab === "calling" && <Calling state={state} />}
-        {tab === "app" && <AppOptions state={state} />}
+        {tab === "app" && (
+          <>
+            <AppOptions state={state} />
+            <HistorySettings state={state} />
+          </>
+        )}
       </main>
     </div>
   );

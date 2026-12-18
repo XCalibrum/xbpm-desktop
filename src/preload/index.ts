@@ -34,6 +34,9 @@ const bridge: XbpmBridge = {
   signOut: () => ipcRenderer.invoke(CH.signOut),
   bubbleClick: () => ipcRenderer.send(CH.bubbleClick),
   installUpdate: () => ipcRenderer.invoke(CH.installUpdate),
+  history: () => ipcRenderer.invoke(CH.history),
+  historyRemove: (id) => ipcRenderer.invoke(CH.historyRemove, id),
+  historyClear: () => ipcRenderer.invoke(CH.historyClear),
 };
 
 contextBridge.exposeInMainWorld("xbpm", bridge);

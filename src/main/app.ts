@@ -21,10 +21,12 @@ import { isExcluded } from "@shared/apps";
 import { CH, type SettingsPatch } from "@shared/bridge";
 import { isLang, matchLang, systemLang, translate, type TextKey } from "@shared/i18n";
 import {
+  HISTORY_LIMITS,
   TRIGGERS,
   type Account,
   type AppState,
   type Capture,
+  type Editable,
   type ChannelProcess,
   type OctoMode,
   type Result,
@@ -45,6 +47,7 @@ import { captureSelection } from "./selection";
 import { isOwnPage, isRunLink, normalizeServer } from "./server";
 import { SettingsStore, SystemVault, defaults } from "./store";
 import { Uia, type Selection } from "./uia";
+import { History } from "./history";
 import { Updates, installedWithSetup } from "./updates";
 
 const ok = <T>(value: T): Result<T> => ({ ok: true, value });
@@ -59,6 +62,7 @@ interface BubbleState {
   source: WindowHandle;
   /** Text read through UI Automation, null when the app does not tell (read with Ctrl+C after the click). */
   text: string | null;
+  editable: Editable;
   timer: ReturnType<typeof setTimeout>;
 }
 
@@ -67,6 +71,7 @@ export class DesktopApp {
   private readonly store: SettingsStore;
   private readonly vault: SystemVault;
   private readonly tracker: RunTracker;
+  private readonly history: History;
   private keyboard: Keyboard | null = null;
   private client: XbpmClient | null = null;
   private clientFor = "";
@@ -101,6 +106,7 @@ export class DesktopApp {
     const data = app.getPath("userData");
     this.store = new SettingsStore(join(data, "settings.json"), defaults(systemLang(app.getLocale())));
     this.vault = new SystemVault(join(data, "session.bin"), safeStorage);
+    this.history = new History(join(data, "history.json"), () => this.store.get().historyLimit);
     this.tracker = new RunTracker(() => this.client, {
       changed: () => this.broadcast(),
       settled: (run) => this.settled(run),
@@ -163,7 +169,7 @@ export class DesktopApp {
   }
 
   private icon() {
-    return nativeImage.createFromPath(join(this.resources, "icon.png"));
+    return nativeImage.createFromPath(join(this.resources, process.platform === "win32" ? "icon.ico" : "icon.png"));
   }
 
   private idlePoint(): Point {
@@ -287,7 +293,7 @@ export class DesktopApp {
     this.hideBubble();
     this.source = source;
     const text = await this.copyFrom(source);
-    this.showPanel(text ? { text, fromSelection: true } : null, "octopus");
+    this.showPanel(text ? { text, fromSelection: true, editable: "unknown" } : null, "octopus");
   }
 
   /** Global shortcut: remember the window in front, read its selection, open the panel. */
@@ -299,7 +305,7 @@ export class DesktopApp {
     this.hideBubble();
     this.source = this.keyboard?.foreground() ?? null;
     const text = this.source ? await this.copyFrom(this.source) : "";
-    this.showPanel({ text, fromSelection: Boolean(text) }, "cursor");
+    this.showPanel({ text, fromSelection: Boolean(text), editable: "unknown" }, "cursor");
   }
 
   /** Selected text of the window through Ctrl+C (the clipboard comes back whole), empty when nothing is selected. */
@@ -366,8 +372,8 @@ export class DesktopApp {
       await pause(60); // the app updates its selection right after the button goes up
       const sel = this.fromOwner(await this.uia.read(), owner.pid);
       if (seq !== this.gestureSeq) return;
-      if (sel.status === "text") this.showBubble(g, source, sel.text);
-      else if (sel.status === "unknown" && g.overText) this.showBubble(g, source, null);
+      if (sel.status === "text") this.showBubble(g, source, sel.text, sel.editable);
+      else if (sel.status === "unknown" && g.overText) this.showBubble(g, source, null, "unknown");
       return;
     }
 
@@ -376,13 +382,14 @@ export class DesktopApp {
     const sel = this.fromOwner(await this.uia.read(), owner.pid);
     if (seq !== this.gestureSeq) return;
     let text = sel.status === "text" ? sel.text : "";
+    const editable: Editable = sel.status === "text" ? sel.editable : "unknown";
     if (sel.status === "unknown") {
       await pause(150);
       if (kb.menuOpen(source) || !kb.same(kb.foreground(), source)) await kb.escape();
       text = await this.copyFrom(source);
     }
     this.source = source;
-    this.showPanel({ text, fromSelection: Boolean(text) }, "cursor");
+    this.showPanel({ text, fromSelection: Boolean(text), editable }, "cursor");
   }
 
   /** Text from another process than the window in front (focus moved meanwhile) does not count. */
@@ -423,13 +430,13 @@ export class DesktopApp {
     return win;
   }
 
-  private showBubble(at: Point, source: WindowHandle, text: string | null): void {
+  private showBubble(at: Point, source: WindowHandle, text: string | null, editable: Editable): void {
     this.hideBubble();
     const win = this.ensureBubble();
     win.setBounds(panelNearCursor(at, screen.getDisplayNearestPoint(at).workArea, BUBBLE));
     win.showInactive();
     this.mouse.watchMoves(true);
-    this.bubble = { anchor: at, source, text, timer: this.bubbleTimer() };
+    this.bubble = { anchor: at, source, text, editable, timer: this.bubbleTimer() };
   }
 
   /** Hides the small octopus when its time is up, unless the pointer rests on it. */
@@ -459,7 +466,7 @@ export class DesktopApp {
     this.hideBubble();
     this.source = b.source;
     const text = b.text ?? (await this.copyFrom(b.source));
-    this.showPanel({ text, fromSelection: Boolean(text) }, "cursor");
+    this.showPanel({ text, fromSelection: Boolean(text), editable: b.text === null ? "unknown" : b.editable }, "cursor");
   }
 
   // --- tray and shortcut --------------------------------------------------------------------------------
@@ -541,6 +548,7 @@ export class DesktopApp {
       else if (this.mode === "idle") this.octo.hide();
     }
     if (next.lang !== before.lang && this.settingsWin) this.settingsWin.setTitle(`${this.t("app.name")}: ${this.t("settings.title")}`);
+    if (next.historyLimit !== before.historyLimit) this.history.trim();
     if (next.trigger !== before.trigger || next.paused !== before.paused) void this.applyTrigger();
     this.updateTray();
     this.broadcast();
@@ -652,13 +660,32 @@ export class DesktopApp {
       if (!process) throw new AppError("http", { status: "404" });
       const brief = await client.start({ process_id: process.id, text: req.text, values: req.values });
       this.store.used(process.id);
-      return ok(this.tracker.add(brief, process, req.canPaste && Boolean(this.source)));
+      const run = this.tracker.add(brief, process, req.canPaste && Boolean(this.source));
+      this.keep(run, req.text);
+      return ok(run);
     } catch (err) {
       return fail(err);
     }
   }
 
+  /** Writes the run to the history on disk (the input text stays from the start of the run). */
+  private keep(run: TrackedRun, input?: string): void {
+    const before = this.history.list().find((e) => e.id === run.id);
+    this.history.save({
+      id: run.id,
+      processId: run.processId,
+      name: run.name,
+      status: run.status,
+      input: input ?? before?.input ?? "",
+      result: run.result,
+      error: run.error,
+      url: run.url,
+      startedAt: run.startedAt,
+    });
+  }
+
   private settled(run: TrackedRun): void {
+    this.keep(run);
     const watching = this.mode === "panel" && this.octo.isFocused() && run.showResult;
     if (!watching) {
       this.tracker.markUnseen(run.id);
@@ -702,7 +729,7 @@ export class DesktopApp {
   }
 
   private openRun(id: string): void {
-    const run = this.tracker.list().find((r) => r.id === id);
+    const run = this.tracker.list().find((r) => r.id === id) ?? this.history.list().find((e) => e.id === id);
     const authorize = this.client?.meta.authorization_endpoint ?? "";
     if (run && isRunLink(run.url, authorize)) void shell.openExternal(run.url);
   }
@@ -781,10 +808,16 @@ export class DesktopApp {
       if (typeof patch?.showOctopus === "boolean") clean.showOctopus = patch.showOctopus;
       if (TRIGGERS.includes(patch?.trigger as Trigger)) clean.trigger = patch.trigger;
       if (typeof patch?.paused === "boolean") clean.paused = patch.paused;
+      if (typeof patch?.historyLimit === "number" && HISTORY_LIMITS.includes(patch.historyLimit)) {
+        clean.historyLimit = patch.historyLimit;
+      }
       // the store cleans the names (folder, case, repeats, length)
       if (Array.isArray(patch?.excluded)) clean.excluded = patch.excluded.slice(0, 100).map((x) => str(x, 300));
       return this.saveSettings(clean);
     });
+    handle(CH.history, () => this.history.list());
+    handle(CH.historyRemove, (id: string) => this.history.remove(str(id, 64)));
+    handle(CH.historyClear, () => this.history.clear());
     handle(CH.setShortcut, (acc: string) => this.setShortcut(str(acc, 60)));
     handle(CH.pauseShortcut, (paused: boolean) => {
       if (paused) globalShortcut.unregisterAll();
