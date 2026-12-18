@@ -28,7 +28,7 @@ win:
       arch: [x64]
     - target: zip
       arch: [x64]
-  icon: resources/icon.png
+  icon: resources/icon.ico
   artifactName: XBPM-Desktop-${version}-windows-${arch}.${ext}
 mac:
   target:
@@ -49,6 +49,8 @@ linux:
   icon: resources/icon.png
   artifactName: XBPM-Desktop-${version}-linux-${arch}.${ext}
 nsis:
+  installerIcon: resources/icon.ico
+  uninstallerIcon: resources/icon.ico
   oneClick: true
   perMachine: false
   allowElevation: false
