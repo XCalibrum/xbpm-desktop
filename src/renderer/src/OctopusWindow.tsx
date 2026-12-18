@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { TERMINAL, type AppState, type Capture } from "@shared/types";
-import { Octopus, type Mood } from "./Octopus";
+import { type Mood } from "./Octopus";
+import { NeuroOctopus } from "./NeuroOctopus";
 import { Panel } from "./Panel";
 import { bridge, useT } from "./bridge";
 
@@ -65,7 +66,7 @@ function IdleOctopus({ state }: { state: AppState }) {
         if (e.key === "Enter" || e.key === " ") bridge().openPanel();
       }}
     >
-      <Octopus mood={moodOf(state)} />
+      <NeuroOctopus mood={moodOf(state)} electrify />
       {unseen > 0 && (
         <span className="badge" data-testid="badge">
           {unseen}

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { label as shortcutLabel } from "@shared/accelerator";
 import { TERMINAL, type AppState, type BridgeError, type ChannelProcess, type ProcessField, type TrackedRun } from "@shared/types";
-import { Octopus } from "./Octopus";
+import { NeuroOctopus } from "./NeuroOctopus";
 import type { Opening } from "./OctopusWindow";
 import { bridge, errorText, useT, type T } from "./bridge";
 
@@ -251,7 +251,7 @@ export function Panel({ state, opening }: { state: AppState; opening: Opening })
   return (
     <div className="panel" role="dialog" aria-label={t("app.name")}>
       <header>
-        <Octopus mood={busy ? "busy" : "idle"} className="mini" />
+        <NeuroOctopus mood={busy ? "busy" : "idle"} className="mini" />
         <strong>{t("app.name")}</strong>
         <button type="button" className="icon" aria-label={t("tray.settings")} title={t("tray.settings")} onClick={() => bridge().openSettings()}>
           ⚙
@@ -272,7 +272,7 @@ export function Panel({ state, opening }: { state: AppState; opening: Opening })
         <RunView run={shown} t={t} onBack={() => setView({ kind: "list" })} />
       ) : view.kind === "background" ? (
         <section className="empty" aria-live="polite">
-          <Octopus mood="busy" className="big" />
+          <NeuroOctopus mood="busy" className="big" />
           <p>{t("panel.background")}</p>
         </section>
       ) : view.kind === "form" ? (

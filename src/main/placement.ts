@@ -10,10 +10,10 @@ export interface Size {
 }
 export interface Rect extends Point, Size {}
 
-export const IDLE: Size = { width: 132, height: 112 };
+export const IDLE: Size = { width: 190, height: 160 };
 export const PANEL: Size = { width: 400, height: 560 };
 /** The small octopus next to a selection (placed like the panel, with `panelNearCursor`). */
-export const BUBBLE: Size = { width: 46, height: 46 };
+export const BUBBLE: Size = { width: 104, height: 90 };
 const MARGIN = 16;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi));

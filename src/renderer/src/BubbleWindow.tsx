@@ -1,5 +1,5 @@
 import type { AppState } from "@shared/types";
-import { Octopus } from "./Octopus";
+import { NeuroOctopus } from "./NeuroOctopus";
 import { bridge, useT } from "./bridge";
 
 /**
@@ -10,7 +10,7 @@ export function BubbleWindow({ state }: { state: AppState }) {
   const t = useT(state.settings.lang);
   return (
     <button type="button" className="bubble" aria-label={t("bubble.label")} title={t("bubble.label")} onClick={() => bridge().bubbleClick()}>
-      <Octopus mood="happy" />
+      <NeuroOctopus mood="happy" />
     </button>
   );
 }
