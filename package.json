@@ -1,12 +1,15 @@
 {
   "name": "xbpm-desktop",
   "productName": "XBPM Desktop",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "The XBPM octopus on your desktop: select text in any app and run an XBPM process on it.",
   "license": "Apache-2.0",
   "author": "Calibrum",
   "homepage": "https://github.com/XCalibrum/xbpm-desktop",
-  "repository": { "type": "git", "url": "https://github.com/XCalibrum/xbpm-desktop.git" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/XCalibrum/xbpm-desktop.git"
+  },
   "private": true,
   "main": "out/main/index.js",
   "scripts": {

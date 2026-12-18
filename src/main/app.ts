@@ -44,7 +44,7 @@ import { RunTracker } from "./runs";
 import { captureSelection } from "./selection";
 import { isOwnPage, isRunLink, normalizeServer } from "./server";
 import { SettingsStore, SystemVault, defaults } from "./store";
-import { Uia } from "./uia";
+import { Uia, type Selection } from "./uia";
 import { Updates, installedWithSetup } from "./updates";
 
 const ok = <T>(value: T): Result<T> => ({ ok: true, value });
@@ -330,7 +330,7 @@ export class DesktopApp {
 
     if (g.kind === "select") {
       await pause(60); // the app updates its selection right after the button goes up
-      const sel = await this.uia.read();
+      const sel = this.fromOwner(await this.uia.read(), owner.pid);
       if (seq !== this.gestureSeq) return;
       if (sel.status === "text") this.showBubble(g, source, sel.text);
       else if (sel.status === "unknown" && g.overText) this.showBubble(g, source, null);
@@ -339,7 +339,7 @@ export class DesktopApp {
 
     // Ctrl + right button: the app's own context menu opens too
     this.hideBubble();
-    const sel = await this.uia.read();
+    const sel = this.fromOwner(await this.uia.read(), owner.pid);
     if (seq !== this.gestureSeq) return;
     let text = sel.status === "text" ? sel.text : "";
     if (sel.status === "unknown") {
@@ -349,6 +349,11 @@ export class DesktopApp {
     }
     this.source = source;
     this.showPanel({ text, fromSelection: Boolean(text) }, "cursor");
+  }
+
+  /** Text from another process than the window in front (focus moved meanwhile) does not count. */
+  private fromOwner(sel: Selection, pid: number): Selection {
+    return sel.status === "text" && sel.pid !== pid ? { status: "unknown" } : sel;
   }
 
   /** The small octopus window: never takes the focus, so the selection and the app in front stay as they are. */

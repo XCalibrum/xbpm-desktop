@@ -6,7 +6,8 @@
 import { parentPort } from "node:worker_threads";
 import koffi from "koffi";
 
-export type Selection = { status: "text"; text: string } | { status: "none" } | { status: "unknown" };
+/** `pid`: process of the focused element (the caller checks it is the app in front). */
+export type Selection = { status: "text"; text: string; pid: number } | { status: "none" } | { status: "unknown" };
 export type UiaMessage = { type: "ready"; ok: boolean } | { type: "result"; id: number; selection: Selection };
 
 const MAX_TEXT = 20_000;
@@ -21,6 +22,8 @@ const AUTOMATION_GET_FOCUSED = 8;
 const AUTOMATION2_PUT_CONNECTION_TIMEOUT = 61;
 const AUTOMATION2_PUT_TRANSACTION_TIMEOUT = 63;
 const ELEMENT_GET_CURRENT_PATTERN_AS = 14;
+const ELEMENT_GET_CURRENT_PROCESS_ID = 20;
+const ELEMENT_GET_CURRENT_IS_PASSWORD = 35;
 const TEXT_PATTERN_GET_SELECTION = 5;
 const RANGE_ARRAY_GET_LENGTH = 3;
 const RANGE_ARRAY_GET_ELEMENT = 4;
@@ -56,6 +59,7 @@ function setup(): () => Selection {
     putUint: koffi.proto("__stdcall", null, "long", ["void *", "uint32"]),
     patternAs: koffi.proto("__stdcall", null, "long", ["void *", "int", koffi.pointer(GUID), PPV]),
     length: koffi.proto("__stdcall", null, "long", ["void *", koffi.out(koffi.pointer("int"))]),
+    int: koffi.proto("__stdcall", null, "long", ["void *", koffi.out(koffi.pointer("int"))]),
     element: koffi.proto("__stdcall", null, "long", ["void *", "int", PPV]),
     text: koffi.proto("__stdcall", null, "long", ["void *", "int", PPV]),
   };
@@ -94,6 +98,11 @@ function setup(): () => Selection {
     try {
       const element = get(automation, AUTOMATION_GET_FOCUSED, P.out);
       if (!element) return { status: "unknown" };
+      // a password field is never read, whatever the app says about its selection
+      const password = [1];
+      if (call(element, ELEMENT_GET_CURRENT_IS_PASSWORD, P.int, password) !== 0 || password[0] !== 0) return { status: "none" };
+      const pid = [0];
+      if (call(element, ELEMENT_GET_CURRENT_PROCESS_ID, P.int, pid) !== 0) return { status: "unknown" };
       const pattern = get(element, ELEMENT_GET_CURRENT_PATTERN_AS, P.patternAs, UIA_TextPatternId, textPatternIid);
       if (!pattern) return { status: "unknown" };
       const ranges = get(pattern, TEXT_PATTERN_GET_SELECTION, P.out);
@@ -114,7 +123,7 @@ function setup(): () => Selection {
         left -= part.length;
       }
       const text = parts.join("\n").slice(0, MAX_TEXT);
-      return text.trim() ? { status: "text", text } : { status: "none" };
+      return text.trim() ? { status: "text", text, pid: pid[0] ?? 0 } : { status: "none" };
     } catch {
       return { status: "unknown" };
     } finally {
