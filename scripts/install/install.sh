@@ -12,7 +12,7 @@ case "$os" in
   Darwin) pattern="mac-$( [ "$cpu" = "arm64" ] && echo arm64 || echo x64 ).zip" ;;
   Linux)
     [ "$cpu" = "x86_64" ] || { echo "Only x86_64 Linux is built." >&2; exit 1; }
-    pattern="linux-x64.AppImage" ;;
+    pattern="linux-x86_64.AppImage" ;;
   *) echo "Unsupported system: $os (on Windows use install.ps1)." >&2; exit 1 ;;
 esac
 

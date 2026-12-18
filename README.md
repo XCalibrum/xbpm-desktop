@@ -62,7 +62,7 @@ Or download from [Releases](https://github.com/XCalibrum/xbpm-desktop/releases):
   portable version: unpack anywhere and run `XBPM Desktop.exe`. It does not update itself.
 - macOS: `XBPM-Desktop-<version>-mac-arm64.dmg` (Apple silicon) or `-mac-x64.dmg` (Intel). The app is not
   notarized: on the first start use right click > Open, or run `xattr -cr "/Applications/XBPM Desktop.app"`.
-- Linux: `XBPM-Desktop-<version>-linux-x64.AppImage` (`chmod +x` and run; needs FUSE 2).
+- Linux: `XBPM-Desktop-<version>-linux-x86_64.AppImage` (`chmod +x` and run; needs FUSE 2).
 
 macOS and Linux builds are a preview: reading the selection in other apps, the mouse gestures and the
 automatic updates are implemented for Windows only. On other systems update by installing the newer release.
