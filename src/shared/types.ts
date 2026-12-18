@@ -1,0 +1,121 @@
+/** Types shared by the main process, the preload bridge and the windows. */
+
+export type Lang = "pl" | "en";
+
+export interface Settings {
+  /** XBPM address as typed by the user (the same one they open in the browser). */
+  server: string;
+  lang: Lang;
+  /** Electron accelerator, for example `Control+Alt+Space`. */
+  shortcut: string;
+  autostart: boolean;
+  /** Idle octopus position on screen (top left corner), null until the user drags it. */
+  position: { x: number; y: number } | null;
+  /** Process ids, most recently used first. */
+  recent: string[];
+  showOctopus: boolean;
+}
+
+export interface Account {
+  username: string;
+  display_name: string;
+}
+
+export interface FieldOption {
+  key: string;
+  label: string;
+}
+
+/** Process input as the external API describes it (only types a small form can fill). */
+export interface ProcessField {
+  key: string;
+  label: string;
+  type: string;
+  required: boolean;
+  help?: string;
+  options?: FieldOption[];
+  default?: unknown;
+}
+
+/** A process published for the desktop channel. */
+export interface ChannelProcess {
+  id: string;
+  name: string;
+  description: string;
+  /** Input the selected text goes to (empty: the text becomes the run's free text). */
+  input_key: string;
+  show_result: boolean;
+  inputs: ProcessField[];
+}
+
+export type RunStatus = "pending" | "running" | "waiting_human" | "succeeded" | "failed" | "cancelled" | string;
+
+export interface RunBrief {
+  id: string;
+  process_id: string;
+  name: string;
+  status: RunStatus;
+  summary: string | null;
+  waiting_for_human: boolean;
+  error: string | null;
+  created_at: string;
+  finished_at: string | null;
+  url: string;
+}
+
+export interface RunDetail extends RunBrief {
+  result: string;
+  artifacts: { name: string; kind: string; size: number }[];
+}
+
+/** A run started from this app, followed until it ends. */
+export interface TrackedRun {
+  id: string;
+  processId: string;
+  name: string;
+  status: RunStatus;
+  result: string;
+  error: string | null;
+  url: string;
+  showResult: boolean;
+  /** The text came from a selection in another window, so the result can be pasted back there. */
+  canPaste: boolean;
+  startedAt: number;
+  seen: boolean;
+}
+
+/** Text captured when the octopus was called. */
+export interface Capture {
+  text: string;
+  /** True when the text was selected in another window (the result can replace it). */
+  fromSelection: boolean;
+}
+
+export type OctoMode = "idle" | "panel";
+
+export interface AppState {
+  settings: Settings;
+  account: Account | null;
+  signingIn: boolean;
+  runs: TrackedRun[];
+  mode: OctoMode;
+  /** True while the selection helper is unavailable (other systems than Windows, or blocked by policy). */
+  selectionUnavailable: boolean;
+}
+
+export interface StartRequest {
+  processId: string;
+  text: string;
+  values: Record<string, unknown>;
+  canPaste: boolean;
+}
+
+/** An error that crosses the bridge: a translation key and its parameters. */
+export interface BridgeError {
+  code: string;
+  params?: Record<string, string>;
+}
+
+export type Result<T> = { ok: true; value: T } | { ok: false; error: BridgeError };
+
+export const TERMINAL: ReadonlySet<string> = new Set(["succeeded", "failed", "cancelled"]);

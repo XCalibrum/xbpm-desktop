@@ -1,0 +1,49 @@
+/**
+ * Server address rules. Tokens travel to the server, so a plain http:// address is accepted only on this computer
+ * or on a local network (private IPv4, `.local`, `.lan`, single label host names).
+ */
+
+const PRIVATE_V4 = [/^10\./, /^192\.168\./, /^172\.(1[6-9]|2\d|3[01])\./, /^127\./, /^169\.254\./];
+
+export function isLocalHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (host === "localhost" || host === "::1") return true;
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) return PRIVATE_V4.some((re) => re.test(host));
+  if (host.endsWith(".local") || host.endsWith(".lan") || host.endsWith(".internal")) return true;
+  return !host.includes(".") && !host.includes(":");
+}
+
+/** An http(s) address that may carry tokens: https anywhere, http only for local hosts. */
+export function isTrustedUrl(raw: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return false;
+  }
+  if (url.username || url.password) return false;
+  if (url.protocol === "https:") return true;
+  return url.protocol === "http:" && isLocalHost(url.hostname);
+}
+
+/**
+ * Address typed by the user, normalised (no trailing slash, query or fragment). Without a scheme https:// is
+ * assumed, except for this computer. Returns null for an address tokens must not be sent to.
+ */
+export function normalizeServer(raw: string): string | null {
+  let text = raw.trim();
+  if (!text) return null;
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) {
+    const host = text.split(/[/:]/)[0] ?? "";
+    text = `${/^(localhost|127\.)/i.test(host) ? "http" : "https"}://${text}`;
+  }
+  let url: URL;
+  try {
+    url = new URL(text);
+  } catch {
+    return null;
+  }
+  if (url.search || url.hash) return null;
+  if (!isTrustedUrl(url.href)) return null;
+  return `${url.origin}${url.pathname}`.replace(/\/+$/, "");
+}

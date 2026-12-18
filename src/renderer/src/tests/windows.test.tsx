@@ -1,0 +1,181 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it } from "vitest";
+import { App } from "../App";
+import { installBridge, makeState, run } from "./fakeBridge";
+
+async function openPanel(state = makeState()) {
+  const fake = installBridge(state);
+  render(<App view="octopus" />);
+  await screen.findByRole("dialog");
+  return fake;
+}
+
+describe("octopus panel", () => {
+  it("shows the captured text even when it arrives before the panel", async () => {
+    const fake = installBridge(makeState({ mode: "idle" }));
+    render(<App view="octopus" />);
+    await screen.findByRole("button", { name: /Ośmiornica XBPM/ });
+    act(() => {
+      fake.push({ mode: "panel" });
+      fake.capture({ text: "Teh quick fox", fromSelection: true });
+    });
+    expect(await screen.findByDisplayValue("Teh quick fox")).toBeInTheDocument();
+  });
+
+  it("lists processes, filters them and starts one with the selection", async () => {
+    const fake = await openPanel();
+    act(() => fake.capture({ text: "Teh quick fox", fromSelection: true }));
+    const list = await screen.findByRole("list", { name: "Procesy" });
+    expect(within(list).getAllByRole("button")).toHaveLength(3);
+
+    await userEvent.type(screen.getByRole("searchbox"), "wiedz");
+    expect(within(list).getAllByRole("button")).toHaveLength(1);
+    await userEvent.clear(screen.getByRole("searchbox"));
+
+    await userEvent.click(screen.getByRole("button", { name: /Popraw angielski/ }));
+    expect(fake.bridge.start).toHaveBeenCalledWith({ processId: "p1", text: "Teh quick fox", values: {}, canPaste: true });
+    act(() => fake.push({ runs: [run()] }));
+    expect(await screen.findByText("Pracuję nad „Popraw angielski”")).toBeInTheDocument();
+
+    act(() => fake.push({ runs: [run({ status: "succeeded", result: "The quick fox" })] }));
+    expect(await screen.findByText("The quick fox")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Kopiuj" }));
+    expect(fake.bridge.copy).toHaveBeenCalledWith("The quick fox");
+    expect(await screen.findByRole("button", { name: "Skopiowano" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Wklej w miejsce zaznaczenia" }));
+    expect(fake.bridge.pasteBack).toHaveBeenCalledWith("The quick fox");
+    expect(fake.bridge.markSeen).toHaveBeenCalledWith("r1");
+  });
+
+  it("does not offer paste back when the text was typed by hand", async () => {
+    const fake = await openPanel();
+    act(() => fake.capture({ text: "abc", fromSelection: true }));
+    const box = await screen.findByDisplayValue("abc");
+    await userEvent.type(box, "d");
+    await userEvent.click(await screen.findByRole("button", { name: /Popraw angielski/ }));
+    expect(fake.bridge.start).toHaveBeenCalledWith(expect.objectContaining({ text: "abcd", canPaste: false }));
+  });
+
+  it("asks for the text when the process needs it", async () => {
+    const fake = await openPanel();
+    await userEvent.click(await screen.findByRole("button", { name: /Popraw angielski/ }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Uzupełnij pole „Tekst”.");
+    expect(fake.bridge.start).not.toHaveBeenCalled();
+  });
+
+  it("asks for missing required fields in a small form", async () => {
+    const fake = await openPanel();
+    await userEvent.click(await screen.findByRole("button", { name: /Zgłoś do działu/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Uruchom" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Uzupełnij pole „Dział”.");
+    await userEvent.selectOptions(screen.getByLabelText(/Dział/), "hr");
+    await userEvent.click(screen.getByLabelText("Pilne"));
+    await userEvent.click(screen.getByRole("button", { name: "Uruchom" }));
+    expect(fake.bridge.start).toHaveBeenCalledWith(expect.objectContaining({ processId: "p3", values: { team: "hr", urgent: true } }));
+  });
+
+  it("runs a background process and closes", async () => {
+    const fake = await openPanel();
+    fake.bridge.start.mockResolvedValueOnce({ ok: true, value: run({ id: "r2", showResult: false }) });
+    await userEvent.click(await screen.findByRole("button", { name: /Odpowiedz z wiedzy/ }));
+    expect(await screen.findByText("Działa w tle. Dam znać, gdy skończy.")).toBeInTheDocument();
+    await waitFor(() => expect(fake.bridge.closePanel).toHaveBeenCalled(), { timeout: 2500 });
+  });
+
+  it("shows server errors and lets the person retry", async () => {
+    const fake = installBridge(makeState());
+    fake.bridge.listProcesses.mockResolvedValueOnce({ ok: false, error: { code: "disabled" } });
+    render(<App view="octopus" />);
+    expect(await screen.findByText(/API zewnętrzne jest wyłączone/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Spróbuj ponownie" }));
+    expect(await screen.findByRole("button", { name: /Popraw angielski/ })).toBeInTheDocument();
+  });
+
+  it("asks to sign in first", async () => {
+    const fake = await openPanel(makeState({ account: null }));
+    await userEvent.click(screen.getByRole("button", { name: "Otwórz ustawienia" }));
+    expect(fake.bridge.openSettings).toHaveBeenCalled();
+    expect(fake.bridge.listProcesses).not.toHaveBeenCalled();
+  });
+
+  it("opens a finished run from a notification and from recent results", async () => {
+    const done = run({ status: "failed", error: "Brak dostępu", seen: false, canPaste: false });
+    const fake = await openPanel(makeState({ runs: [done] }));
+    const recent = await screen.findByRole("region", { name: "Ostatnie wyniki" });
+    await userEvent.click(within(recent).getByRole("button", { name: /Popraw angielski/ }));
+    expect(await screen.findByText("Nie udało się: Brak dostępu")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Otwórz w XBPM" }));
+    expect(fake.bridge.openRun).toHaveBeenCalledWith("r1");
+    act(() => fake.showRun("r1"));
+    expect(await screen.findByRole("heading", { name: "Popraw angielski" })).toBeInTheDocument();
+  });
+
+  it("closes on Escape", async () => {
+    const fake = await openPanel();
+    await userEvent.keyboard("{Escape}");
+    expect(fake.bridge.closePanel).toHaveBeenCalled();
+  });
+});
+
+describe("idle octopus", () => {
+  it("opens on click, drags without opening and shows a badge", async () => {
+    const fake = installBridge(makeState({ mode: "idle", runs: [run({ status: "succeeded", seen: false })] }));
+    render(<App view="octopus" />);
+    const octo = await screen.findByRole("button", { name: /Nowe wyniki: 1/ });
+    expect(screen.getByTestId("badge")).toHaveTextContent("1");
+
+    await userEvent.click(octo);
+    expect(fake.bridge.openPanel).toHaveBeenCalledTimes(1);
+
+    fireEvent.pointerDown(octo, { button: 0, screenX: 10, screenY: 10 });
+    fireEvent.pointerMove(octo, { screenX: 12, screenY: 11 }); // under the threshold: still a click
+    expect(fake.bridge.dragStart).not.toHaveBeenCalled();
+    fireEvent.pointerMove(octo, { screenX: 40, screenY: 25 });
+    fireEvent.pointerUp(octo, { screenX: 40, screenY: 25 });
+    expect(fake.bridge.dragStart).toHaveBeenCalled();
+    expect(fake.bridge.drag).toHaveBeenLastCalledWith(30, 15);
+    expect(fake.bridge.dragEnd).toHaveBeenCalled();
+    expect(fake.bridge.openPanel).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("settings window", () => {
+  it("signs in and shows the error in words", async () => {
+    const fake = installBridge(makeState({ account: null, settings: { ...makeState().settings, server: "" } }));
+    fake.bridge.signIn.mockResolvedValueOnce({ ok: false, error: { code: "server" } });
+    render(<App view="settings" />);
+    const box = await screen.findByLabelText("Adres XBPM");
+    await userEvent.type(box, "http://xbpm.example.com");
+    await userEvent.click(screen.getByRole("button", { name: "Zaloguj" }));
+    expect(fake.bridge.signIn).toHaveBeenCalledWith("http://xbpm.example.com");
+    expect(screen.getByRole("alert")).toHaveTextContent("https://");
+
+    act(() => fake.push({ signingIn: true }));
+    expect(await screen.findByText("Dokończ logowanie w przeglądarce.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Anuluj" }));
+    expect(fake.bridge.cancelSignIn).toHaveBeenCalled();
+  });
+
+  it("records a new shortcut with the old one paused", async () => {
+    const fake = installBridge(makeState());
+    render(<App view="settings" />);
+    expect(await screen.findByText("Ctrl + Alt + Space")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Zmień" }));
+    expect(fake.bridge.pauseShortcut).toHaveBeenCalledWith(true);
+    await userEvent.keyboard("{Control>}{Shift>}k{/Shift}{/Control}");
+    expect(fake.bridge.setShortcut).toHaveBeenCalledWith("Control+Shift+K");
+  });
+
+  it("saves options right away and signs out", async () => {
+    const fake = installBridge(makeState());
+    render(<App view="settings" />);
+    await userEvent.click(await screen.findByLabelText("Uruchamiaj przy starcie systemu"));
+    expect(fake.bridge.saveSettings).toHaveBeenCalledWith({ autostart: true });
+    await userEvent.selectOptions(screen.getByLabelText("Język"), "en");
+    expect(fake.bridge.saveSettings).toHaveBeenCalledWith({ lang: "en" });
+    expect(screen.getByText(/Zalogowano jako Anna Nowak/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Wyloguj" }));
+    expect(fake.bridge.signOut).toHaveBeenCalled();
+  });
+});

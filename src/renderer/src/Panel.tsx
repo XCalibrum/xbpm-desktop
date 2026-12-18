@@ -1,0 +1,371 @@
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { label as shortcutLabel } from "@shared/accelerator";
+import { TERMINAL, type AppState, type BridgeError, type ChannelProcess, type ProcessField, type TrackedRun } from "@shared/types";
+import { Octopus } from "./Octopus";
+import type { Opening } from "./OctopusWindow";
+import { bridge, errorText, useT, type T } from "./bridge";
+
+type View = { kind: "list" } | { kind: "form"; process: ChannelProcess } | { kind: "run"; runId: string } | { kind: "background" };
+
+type Loaded = { status: "loading" } | { status: "ready"; items: ChannelProcess[] } | { status: "error"; error: BridgeError };
+
+/** Fields the person still has to fill in before the run (required, no default, not filled by the text). */
+export function missingRequired(process: ChannelProcess): ProcessField[] {
+  return process.inputs.filter((f) => f.required && f.key !== process.input_key && (f.default === undefined || f.default === ""));
+}
+
+export function matches(process: ChannelProcess, query: string): boolean {
+  const q = query.trim().toLocaleLowerCase();
+  if (!q) return true;
+  return `${process.name} ${process.description}`.toLocaleLowerCase().includes(q);
+}
+
+function initialValues(process: ChannelProcess): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const f of process.inputs) {
+    if (f.key === process.input_key) continue;
+    if (f.default !== undefined) out[f.key] = f.default;
+    else if (f.type === "boolean") out[f.key] = false;
+    else if (f.type === "multi") out[f.key] = [];
+  }
+  return out;
+}
+
+function FieldInput({ field, value, onChange, t }: { field: ProcessField; value: unknown; onChange: (v: unknown) => void; t: T }) {
+  const id = `f-${field.key}`;
+  const text = typeof value === "string" || typeof value === "number" ? String(value) : "";
+  let input;
+  if (field.type === "boolean") {
+    input = (
+      <input id={id} type="checkbox" checked={value === true} onChange={(e) => onChange(e.target.checked)} />
+    );
+  } else if (field.type === "choice" && field.options) {
+    input = (
+      <select id={id} value={text} onChange={(e) => onChange(e.target.value)} required={field.required}>
+        <option value="">{t("panel.choose")}</option>
+        {field.options.map((o) => (
+          <option key={o.key} value={o.key}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    );
+  } else if (field.type === "multi" && field.options) {
+    const list = Array.isArray(value) ? (value as string[]) : [];
+    input = (
+      <div className="checks" id={id}>
+        {field.options.map((o) => (
+          <label key={o.key}>
+            <input
+              type="checkbox"
+              checked={list.includes(o.key)}
+              onChange={(e) => onChange(e.target.checked ? [...list, o.key] : list.filter((k) => k !== o.key))}
+            />
+            {o.label}
+          </label>
+        ))}
+      </div>
+    );
+  } else if (field.type === "textarea") {
+    input = <textarea id={id} rows={3} value={text} onChange={(e) => onChange(e.target.value)} required={field.required} />;
+  } else {
+    const type = field.type === "number" || field.type === "amount" ? "number" : field.type === "date" ? "date" : "text";
+    input = (
+      <input
+        id={id}
+        type={type}
+        step={field.type === "amount" ? "0.01" : undefined}
+        value={text}
+        onChange={(e) => onChange(type === "number" && e.target.value !== "" ? Number(e.target.value) : e.target.value)}
+        required={field.required}
+      />
+    );
+  }
+  return (
+    <div className={field.type === "boolean" ? "field inline" : "field"}>
+      <label htmlFor={id}>
+        {field.label}
+        {field.required && <span aria-hidden> *</span>}
+      </label>
+      {input}
+      {field.help && <small>{field.help}</small>}
+    </div>
+  );
+}
+
+function RunView({ run, t, onBack }: { run: TrackedRun; t: T; onBack: () => void }) {
+  const [copied, setCopied] = useState(false);
+  const done = TERMINAL.has(run.status);
+  useEffect(() => {
+    if (done || run.status === "waiting_human") void bridge().markSeen(run.id);
+  }, [done, run.id, run.status]);
+
+  const copy = async () => {
+    await bridge().copy(run.result);
+    setCopied(true);
+  };
+  return (
+    <section className="run" aria-live="polite">
+      <h2>{run.name}</h2>
+      {!done && run.status !== "waiting_human" && (
+        <p className="working">
+          <span className="spinner" aria-hidden />
+          {t("panel.working", { name: run.name })}
+        </p>
+      )}
+      {run.status === "waiting_human" && <p className="note">{t("panel.waitingHuman")}</p>}
+      {run.status === "failed" && (
+        <p className="error" role="alert">
+          {t("panel.failed")}
+          {run.error ? `: ${run.error}` : ""}
+        </p>
+      )}
+      {run.status === "cancelled" && <p className="note">{t("panel.cancelled")}</p>}
+      {run.status === "succeeded" && (
+        <div className="result" tabIndex={0}>
+          {run.result || <span className="muted">{t("panel.noResult")}</span>}
+        </div>
+      )}
+      <div className="actions">
+        {run.status === "succeeded" && run.result && (
+          <>
+            <button type="button" className="primary" onClick={() => void copy()}>
+              {copied ? t("panel.copied") : t("panel.copy")}
+            </button>
+            {run.canPaste && (
+              <button type="button" onClick={() => void bridge().pasteBack(run.result)}>
+                {t("panel.paste")}
+              </button>
+            )}
+          </>
+        )}
+        <button type="button" onClick={() => void bridge().openRun(run.id)}>
+          {t("panel.open")}
+        </button>
+        <button type="button" onClick={onBack}>
+          {t("panel.back")}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+export function Panel({ state, opening }: { state: AppState; opening: Opening }) {
+  const t = useT(state.settings.lang);
+  const signedIn = state.account !== null;
+  const [text, setText] = useState(opening.capture?.text ?? "");
+  const fromSelection = Boolean(opening.capture?.fromSelection) && text === opening.capture?.text;
+  const [query, setQuery] = useState("");
+  const [view, setView] = useState<View>(opening.runId ? { kind: "run", runId: opening.runId } : { kind: "list" });
+  const [loaded, setLoaded] = useState<Loaded>({ status: "loading" });
+  const [values, setValues] = useState<Record<string, unknown>>({});
+  const [problem, setProblem] = useState("");
+  const [busy, setBusy] = useState(false);
+  const search = useRef<HTMLInputElement>(null);
+  const reload = useRef(0);
+  const [tick, setTick] = useState(0);
+
+  useEffect(() => {
+    if (!signedIn) return;
+    let alive = true;
+    const n = ++reload.current;
+    setLoaded({ status: "loading" });
+    void bridge()
+      .listProcesses()
+      .then((r) => {
+        if (!alive || n !== reload.current) return;
+        setLoaded(r.ok ? { status: "ready", items: r.value } : { status: "error", error: r.error });
+      });
+    return () => {
+      alive = false;
+    };
+  }, [signedIn, tick]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") bridge().closePanel();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  useEffect(() => {
+    if (view.kind === "list") search.current?.focus();
+  }, [view.kind, loaded.status]);
+
+  const visible = useMemo(
+    () => (loaded.status === "ready" ? loaded.items.filter((p) => matches(p, query)) : []),
+    [loaded, query],
+  );
+
+  const recentRuns = state.runs.slice(0, 5);
+
+  const run = async (process: ChannelProcess, extra: Record<string, unknown>) => {
+    const inputField = process.inputs.find((f) => f.key === process.input_key);
+    if (inputField?.required && !text.trim()) {
+      setProblem(t("panel.required", { label: inputField.label }));
+      return;
+    }
+    setBusy(true);
+    setProblem("");
+    const r = await bridge().start({ processId: process.id, text, values: extra, canPaste: fromSelection });
+    setBusy(false);
+    if (!r.ok) {
+      setProblem(errorText(t, r.error));
+      return;
+    }
+    if (process.show_result) {
+      setView({ kind: "run", runId: r.value.id });
+    } else {
+      setView({ kind: "background" });
+      window.setTimeout(() => bridge().closePanel(), 1600);
+    }
+  };
+
+  const choose = (process: ChannelProcess) => {
+    const others = process.inputs.filter((f) => f.key !== process.input_key);
+    if (missingRequired(process).length) {
+      setValues(initialValues(process));
+      setProblem("");
+      setView({ kind: "form", process });
+      return;
+    }
+    void run(process, others.length ? initialValues(process) : {});
+  };
+
+  const submitForm = (e: FormEvent, process: ChannelProcess) => {
+    e.preventDefault();
+    const empty = missingRequired(process).find((f) => {
+      const v = values[f.key];
+      return v === undefined || v === "" || (Array.isArray(v) && v.length === 0);
+    });
+    if (empty) {
+      setProblem(t("panel.required", { label: empty.label }));
+      return;
+    }
+    void run(process, values);
+  };
+
+  const shown = view.kind === "run" ? state.runs.find((r) => r.id === view.runId) : undefined;
+
+  return (
+    <div className="panel" role="dialog" aria-label={t("app.name")}>
+      <header>
+        <Octopus mood={busy ? "busy" : "idle"} className="mini" />
+        <strong>{t("app.name")}</strong>
+        <button type="button" className="icon" aria-label={t("tray.settings")} title={t("tray.settings")} onClick={() => bridge().openSettings()}>
+          ⚙
+        </button>
+        <button type="button" className="icon" aria-label={t("panel.close")} title={t("panel.close")} onClick={() => bridge().closePanel()}>
+          ✕
+        </button>
+      </header>
+
+      {!signedIn ? (
+        <section className="empty">
+          <p>{t("panel.signin")}</p>
+          <button type="button" className="primary" onClick={() => bridge().openSettings()}>
+            {t("panel.openSettings")}
+          </button>
+        </section>
+      ) : view.kind === "run" && shown ? (
+        <RunView run={shown} t={t} onBack={() => setView({ kind: "list" })} />
+      ) : view.kind === "background" ? (
+        <section className="empty" aria-live="polite">
+          <Octopus mood="busy" className="big" />
+          <p>{t("panel.background")}</p>
+        </section>
+      ) : view.kind === "form" ? (
+        <form className="form" onSubmit={(e) => submitForm(e, view.process)} noValidate>
+          <h2>{view.process.name}</h2>
+          {view.process.inputs
+            .filter((f) => f.key !== view.process.input_key)
+            .map((f) => (
+              <FieldInput key={f.key} field={f} t={t} value={values[f.key]} onChange={(v) => setValues((old) => ({ ...old, [f.key]: v }))} />
+            ))}
+          {problem && (
+            <p className="error" role="alert">
+              {problem}
+            </p>
+          )}
+          <div className="actions">
+            <button type="submit" className="primary" disabled={busy}>
+              {t("panel.start")}
+            </button>
+            <button type="button" onClick={() => setView({ kind: "list" })}>
+              {t("panel.back")}
+            </button>
+          </div>
+        </form>
+      ) : (
+        <>
+          <label className="field">
+            <span>{t("panel.text")}</span>
+            <textarea
+              rows={3}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              placeholder={t("panel.textPlaceholder", { shortcut: shortcutLabel(state.settings.shortcut, bridge().platform) })}
+            />
+          </label>
+          <input
+            ref={search}
+            type="search"
+            className="search"
+            placeholder={t("panel.search")}
+            aria-label={t("panel.search")}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && visible[0]) choose(visible[0]);
+            }}
+          />
+          {problem && (
+            <p className="error" role="alert">
+              {problem}
+            </p>
+          )}
+          <ul className="processes" aria-label={t("panel.processes")} aria-busy={loaded.status === "loading"}>
+            {loaded.status === "loading" && <li className="muted">{t("panel.loading")}</li>}
+            {loaded.status === "error" && (
+              <li className="error" role="alert">
+                {errorText(t, loaded.error)}{" "}
+                <button type="button" className="link" onClick={() => setTick((x) => x + 1)}>
+                  {t("panel.retry")}
+                </button>
+              </li>
+            )}
+            {loaded.status === "ready" && loaded.items.length === 0 && <li className="muted">{t("panel.empty")}</li>}
+            {loaded.status === "ready" && loaded.items.length > 0 && visible.length === 0 && (
+              <li className="muted">{t("panel.noMatch", { query })}</li>
+            )}
+            {visible.map((p) => (
+              <li key={p.id}>
+                <button type="button" className="process" disabled={busy} onClick={() => choose(p)}>
+                  <span className="name">{p.name}</span>
+                  {p.description && <span className="desc">{p.description}</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+          {recentRuns.length > 0 && (
+            <section className="recent" aria-label={t("panel.recent")}>
+              <h3>{t("panel.recent")}</h3>
+              <ul>
+                {recentRuns.map((r) => (
+                  <li key={r.id}>
+                    <button type="button" className="run-link" onClick={() => setView({ kind: "run", runId: r.id })}>
+                      <span className={`dot ${r.status}`} aria-hidden />
+                      <span className="name">{r.name}</span>
+                      {!r.seen && <span className="new" aria-hidden />}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

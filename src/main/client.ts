@@ -1,0 +1,134 @@
+import type { Account, ChannelProcess, RunBrief, RunDetail } from "@shared/types";
+import { AppError, serverMessage } from "./errors";
+import { apiBase, refresh, revoke, type FetchFn, type Metadata, type Tokens } from "./oauth";
+
+/** Where the refresh token lives (the system store in the app, memory in tests). */
+export interface TokenVault {
+  load(): string | null;
+  save(token: string | null): void;
+}
+
+export interface StartBody {
+  process_id: string;
+  text: string;
+  values: Record<string, unknown>;
+}
+
+/** Renew the access token this long before it expires. */
+const EARLY_MS = 60_000;
+
+/**
+ * XBPM external API (`/api/ext/v1`) on behalf of the signed in person. The access token stays in memory only.
+ * XBPM rotates the refresh token and treats a reused one as theft (the grant is removed), so only one renewal
+ * runs at a time and every caller waits for it.
+ */
+export class XbpmClient {
+  private access: { token: string; expiresAt: number } | null = null;
+  private renewing: Promise<string> | null = null;
+  private readonly base: string;
+
+  constructor(
+    readonly meta: Metadata,
+    private readonly vault: TokenVault,
+    private readonly fetchFn: FetchFn = fetch,
+    private readonly now: () => number = Date.now,
+  ) {
+    this.base = `${apiBase(meta)}/api/ext/v1`;
+  }
+
+  get signedIn(): boolean {
+    return this.vault.load() !== null;
+  }
+
+  accept(tokens: Tokens): void {
+    this.vault.save(tokens.refresh_token);
+    this.access = { token: tokens.access_token, expiresAt: this.now() + tokens.expires_in * 1000 };
+  }
+
+  private async token(): Promise<string> {
+    if (this.access && this.access.expiresAt - EARLY_MS > this.now()) return this.access.token;
+    return this.renew();
+  }
+
+  private renew(): Promise<string> {
+    this.renewing ??= (async () => {
+      const current = this.vault.load();
+      if (!current) throw new AppError("signedOut");
+      try {
+        const tokens = await refresh(this.meta, current, this.fetchFn);
+        this.accept(tokens);
+        return tokens.access_token;
+      } catch (err) {
+        if (err instanceof AppError && err.code === "signedOut") this.forget();
+        throw err;
+      }
+    })().finally(() => {
+      this.renewing = null;
+    });
+    return this.renewing;
+  }
+
+  private forget(): void {
+    this.access = null;
+    this.vault.save(null);
+  }
+
+  private async send(method: string, path: string, body: unknown, token: string): Promise<Response> {
+    try {
+      return await this.fetchFn(`${this.base}${path}`, {
+        method,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/json",
+          ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: AbortSignal.timeout(30_000),
+      });
+    } catch {
+      throw new AppError("network", { server: new URL(this.base).host });
+    }
+  }
+
+  async request<T>(method: string, path: string, body?: unknown): Promise<T> {
+    let res = await this.send(method, path, body, await this.token());
+    if (res.status === 401) {
+      // the access token was refused (consent taken back, password changed): one renewal decides
+      this.access = null;
+      res = await this.send(method, path, body, await this.renew());
+      if (res.status === 401) {
+        this.forget();
+        throw new AppError("signedOut");
+      }
+    }
+    if (!res.ok) {
+      const err = await serverMessage(res);
+      if (err?.message) throw new AppError("server.message", { message: err.message });
+      throw new AppError("http", { status: String(res.status) });
+    }
+    return (await res.json()) as T;
+  }
+
+  me(): Promise<Account> {
+    return this.request<Account>("GET", "/me");
+  }
+
+  async processes(): Promise<ChannelProcess[]> {
+    return (await this.request<{ items: ChannelProcess[] }>("GET", "/processes")).items;
+  }
+
+  start(body: StartBody): Promise<RunBrief> {
+    return this.request<RunBrief>("POST", "/runs", body);
+  }
+
+  run(id: string): Promise<RunDetail> {
+    return this.request<RunDetail>("GET", `/runs/${encodeURIComponent(id)}`);
+  }
+
+  /** Sign out: XBPM forgets the refresh token, the app forgets both tokens. */
+  async signOut(): Promise<void> {
+    const current = this.vault.load();
+    this.forget();
+    if (current) await revoke(this.meta, current, this.fetchFn);
+  }
+}

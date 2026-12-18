@@ -1,0 +1,548 @@
+import { join } from "node:path";
+import {
+  app,
+  BrowserWindow,
+  clipboard,
+  globalShortcut,
+  ipcMain,
+  Menu,
+  nativeImage,
+  Notification,
+  safeStorage,
+  screen,
+  shell,
+  Tray,
+  type IpcMainEvent,
+  type IpcMainInvokeEvent,
+} from "electron";
+import { label } from "@shared/accelerator";
+import { CH, type SettingsPatch } from "@shared/bridge";
+import { systemLang, translate, type TextKey } from "@shared/i18n";
+import type { Account, AppState, Capture, ChannelProcess, OctoMode, Result, StartRequest, TrackedRun } from "@shared/types";
+import { XbpmClient } from "./client";
+import { electronClip } from "./clip";
+import { AppError, toBridge } from "./errors";
+import { createKeyboard, loadUser32, type Keyboard, type WindowHandle } from "./keyboard";
+import { discover, login } from "./oauth";
+import { IDLE, clampPoint, defaultIdle, panelFromOctopus, panelNearCursor, type Point, type Rect } from "./placement";
+import { RunTracker } from "./runs";
+import { captureSelection } from "./selection";
+import { isTrustedUrl, normalizeServer } from "./server";
+import { SettingsStore, SystemVault, defaults } from "./store";
+
+const ok = <T>(value: T): Result<T> => ({ ok: true, value });
+const fail = (err: unknown): Result<never> => ({ ok: false, error: toBridge(err) });
+
+/** The whole desktop app: one octopus window (idle or panel), the settings window, the tray icon. */
+export class DesktopApp {
+  private readonly store: SettingsStore;
+  private readonly vault: SystemVault;
+  private readonly tracker: RunTracker;
+  private keyboard: Keyboard | null = null;
+  private client: XbpmClient | null = null;
+  private clientFor = "";
+  private account: Account | null = null;
+  private processes: ChannelProcess[] = [];
+  private signing: AbortController | null = null;
+  private mode: OctoMode = "idle";
+  private source: WindowHandle | null = null;
+  private drag: Point | null = null;
+  private octo!: BrowserWindow;
+  private settingsWin: BrowserWindow | null = null;
+  private tray: Tray | null = null;
+  private quitting = false;
+
+  constructor(
+    private readonly rendererUrl: string | undefined,
+    private readonly resources: string,
+  ) {
+    const data = app.getPath("userData");
+    this.store = new SettingsStore(join(data, "settings.json"), defaults(systemLang(app.getLocale())));
+    this.vault = new SystemVault(join(data, "session.bin"), safeStorage);
+    this.tracker = new RunTracker(() => this.client, {
+      changed: () => this.broadcast(),
+      settled: (run) => this.settled(run),
+    });
+  }
+
+  private t(key: TextKey, params: Record<string, string | number> = {}): string {
+    return translate(this.store.get().lang, key, params);
+  }
+
+  async start(): Promise<void> {
+    const user32 = await loadUser32();
+    this.keyboard = user32 ? createKeyboard(user32) : null;
+    this.handleIpc();
+    this.octo = this.createOcto();
+    this.createTray();
+    this.applyShortcut(this.store.get().shortcut);
+    if (this.store.get().showOctopus) this.octo.showInactive();
+    if (!this.store.get().server || !this.vault.load()) this.openSettings();
+    else void this.refreshAccount();
+  }
+
+  shutdown(): void {
+    this.quitting = true;
+    this.tracker.dispose();
+    globalShortcut.unregisterAll();
+  }
+
+  // --- windows ------------------------------------------------------------------------------------------
+
+  private page(view: string): { url?: string; file?: string; hash: string } {
+    return this.rendererUrl
+      ? { url: `${this.rendererUrl}#${view}`, hash: view }
+      : { file: join(__dirname, "../renderer/index.html"), hash: view };
+  }
+
+  private load(win: BrowserWindow, view: string): void {
+    const p = this.page(view);
+    if (p.url) void win.loadURL(p.url);
+    else void win.loadFile(p.file as string, { hash: p.hash });
+  }
+
+  private webPreferences() {
+    return {
+      preload: join(__dirname, "../preload/index.js"),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      spellcheck: false,
+    };
+  }
+
+  private icon() {
+    return nativeImage.createFromPath(join(this.resources, "icon.png"));
+  }
+
+  private idlePoint(): Point {
+    const work = screen.getPrimaryDisplay().workArea;
+    const saved = this.store.get().position;
+    if (!saved) return defaultIdle(work);
+    const near = screen.getDisplayNearestPoint(saved).workArea;
+    return clampPoint(saved, IDLE, near);
+  }
+
+  private createOcto(): BrowserWindow {
+    const p = this.idlePoint();
+    const win = new BrowserWindow({
+      ...p,
+      ...IDLE,
+      show: false,
+      frame: false,
+      transparent: true,
+      resizable: false,
+      maximizable: false,
+      minimizable: false,
+      fullscreenable: false,
+      skipTaskbar: true,
+      hasShadow: false,
+      alwaysOnTop: true,
+      backgroundColor: "#00000000",
+      title: this.t("app.name"),
+      icon: this.icon(),
+      webPreferences: this.webPreferences(),
+    });
+    win.setAlwaysOnTop(true, "floating");
+    win.on("blur", () => {
+      if (this.mode === "panel" && !this.drag) this.closePanel();
+    });
+    win.on("close", (e) => {
+      if (!this.quitting) {
+        e.preventDefault();
+        this.closePanel();
+      }
+    });
+    this.load(win, "octopus");
+    return win;
+  }
+
+  openSettings(): void {
+    if (this.settingsWin && !this.settingsWin.isDestroyed()) {
+      this.settingsWin.show();
+      this.settingsWin.focus();
+      return;
+    }
+    const win = new BrowserWindow({
+      width: 520,
+      height: 660,
+      minWidth: 380,
+      minHeight: 480,
+      show: false,
+      autoHideMenuBar: true,
+      title: `${this.t("app.name")}: ${this.t("settings.title")}`,
+      icon: this.icon(),
+      webPreferences: this.webPreferences(),
+    });
+    win.setMenu(null);
+    win.once("ready-to-show", () => win.show());
+    win.on("closed", () => {
+      this.settingsWin = null;
+      // the recording field may have paused the shortcut
+      this.applyShortcut(this.store.get().shortcut);
+    });
+    this.load(win, "settings");
+    this.settingsWin = win;
+  }
+
+  private setMode(mode: OctoMode, bounds: Rect): void {
+    this.mode = mode;
+    this.octo.setBounds(bounds);
+    this.broadcast();
+  }
+
+  /** Opens the panel: next to the mouse pointer (shortcut) or growing from the octopus (click). */
+  private showPanel(capture: Capture | null, anchor: "cursor" | "octopus"): void {
+    const cursor = screen.getCursorScreenPoint();
+    const work = screen.getDisplayNearestPoint(anchor === "cursor" ? cursor : this.octo.getBounds()).workArea;
+    const bounds = anchor === "cursor" ? panelNearCursor(cursor, work) : panelFromOctopus(this.octo.getBounds(), work);
+    this.setMode("panel", bounds);
+    if (capture) this.octo.webContents.send(CH.captureEvent, capture);
+    this.octo.show();
+    this.octo.focus();
+  }
+
+  closePanel(): void {
+    if (this.mode !== "panel") {
+      if (!this.store.get().showOctopus) this.octo.hide();
+      return;
+    }
+    const p = this.idlePoint();
+    this.setMode("idle", { ...p, ...IDLE });
+    if (!this.store.get().showOctopus) this.octo.hide();
+  }
+
+  /** Global shortcut: remember the window in front, read its selection, open the panel. */
+  async summon(): Promise<void> {
+    if (this.mode === "panel" && this.octo.isFocused()) {
+      this.closePanel();
+      return;
+    }
+    let text = "";
+    this.source = null;
+    if (this.keyboard) {
+      this.source = this.keyboard.foreground();
+      try {
+        text = await captureSelection(this.keyboard, electronClip);
+      } catch {
+        text = "";
+      }
+    }
+    this.showPanel({ text, fromSelection: Boolean(text) }, "cursor");
+  }
+
+  // --- tray and shortcut --------------------------------------------------------------------------------
+
+  private createTray(): void {
+    const image = nativeImage.createFromPath(join(this.resources, "tray.png"));
+    this.tray = new Tray(image.isEmpty() ? this.icon() : image);
+    this.tray.on("click", () => this.showPanel(null, "octopus"));
+    this.updateTray();
+  }
+
+  private updateTray(): void {
+    if (!this.tray) return;
+    const s = this.store.get();
+    const unseen = this.tracker.unseen;
+    this.tray.setToolTip(unseen ? `${this.t("app.name")}\n${this.t("octo.unseen", { count: unseen })}` : this.t("app.name"));
+    this.tray.setContextMenu(
+      Menu.buildFromTemplate([
+        { label: this.t("tray.open"), click: () => this.showPanel(null, "octopus") },
+        {
+          label: s.showOctopus ? this.t("tray.hide") : this.t("tray.show"),
+          click: () => this.saveSettings({ showOctopus: !s.showOctopus }),
+        },
+        { label: this.t("tray.settings"), click: () => this.openSettings() },
+        { type: "separator" },
+        { label: this.t("tray.quit"), click: () => app.quit() },
+      ]),
+    );
+  }
+
+  private applyShortcut(accelerator: string): boolean {
+    globalShortcut.unregisterAll();
+    try {
+      return globalShortcut.register(accelerator, () => void this.summon());
+    } catch {
+      return false;
+    }
+  }
+
+  private setShortcut(accelerator: string): Result<AppState> {
+    const previous = this.store.get().shortcut;
+    let registered: boolean;
+    try {
+      registered = this.applyShortcut(accelerator);
+    } catch {
+      registered = false;
+    }
+    if (!registered) {
+      this.applyShortcut(previous);
+      return fail(new AppError("shortcutBusy"));
+    }
+    this.store.update({ shortcut: accelerator });
+    this.broadcast();
+    return ok(this.state());
+  }
+
+  private saveSettings(patch: SettingsPatch): Result<AppState> {
+    const before = this.store.get();
+    const next = this.store.update(patch);
+    if (patch.autostart !== undefined && patch.autostart !== before.autostart) {
+      app.setLoginItemSettings({ openAtLogin: next.autostart });
+    }
+    if (patch.showOctopus !== undefined) {
+      if (next.showOctopus) this.octo.showInactive();
+      else if (this.mode === "idle") this.octo.hide();
+    }
+    if (patch.lang && this.settingsWin) this.settingsWin.setTitle(`${this.t("app.name")}: ${this.t("settings.title")}`);
+    this.updateTray();
+    this.broadcast();
+    return ok(this.state());
+  }
+
+  // --- account ------------------------------------------------------------------------------------------
+
+  /** Client for the saved server, created on first use (reads the server metadata once). */
+  private async ensureClient(): Promise<XbpmClient> {
+    const server = this.store.get().server;
+    if (!server || !this.vault.load()) throw new AppError("signedOut");
+    if (this.client && this.clientFor === server) return this.client;
+    const meta = await discover(server);
+    this.client = new XbpmClient(meta, this.vault);
+    this.clientFor = server;
+    return this.client;
+  }
+
+  private async refreshAccount(): Promise<void> {
+    try {
+      const client = await this.ensureClient();
+      this.account = await client.me();
+    } catch (err) {
+      if (err instanceof AppError && err.code === "signedOut") this.account = null;
+    }
+    this.broadcast();
+  }
+
+  private async signIn(raw: string): Promise<Result<Account>> {
+    const server = normalizeServer(raw);
+    if (!server) return fail(new AppError("server"));
+    this.signing?.abort();
+    const signing = new AbortController();
+    this.signing = signing;
+    this.broadcast();
+    try {
+      const meta = await discover(server);
+      if (this.store.get().server !== server) await this.signOut();
+      const tokens = await login(meta, {
+        openExternal: (url) => shell.openExternal(url),
+        lang: this.store.get().lang,
+        signal: signing.signal,
+      });
+      this.store.update({ server });
+      this.client = new XbpmClient(meta, this.vault);
+      this.clientFor = server;
+      this.client.accept(tokens);
+      this.account = await this.client.me();
+      this.processes = [];
+      this.settingsWin?.show();
+      this.settingsWin?.focus();
+      return ok(this.account);
+    } catch (err) {
+      return fail(err);
+    } finally {
+      if (this.signing === signing) this.signing = null;
+      this.broadcast();
+    }
+  }
+
+  private async signOut(): Promise<void> {
+    const client = this.client;
+    this.client = null;
+    this.clientFor = "";
+    this.account = null;
+    this.processes = [];
+    if (client) await client.signOut();
+    else this.vault.save(null);
+    this.broadcast();
+  }
+
+  // --- runs ---------------------------------------------------------------------------------------------
+
+  private async listProcesses(): Promise<Result<ChannelProcess[]>> {
+    try {
+      const client = await this.ensureClient();
+      this.processes = await client.processes();
+      const recent = this.store.get().recent;
+      const rank = (id: string) => {
+        const i = recent.indexOf(id);
+        return i < 0 ? recent.length : i;
+      };
+      const sorted = [...this.processes].sort((a, b) => rank(a.id) - rank(b.id) || a.name.localeCompare(b.name));
+      return ok(sorted);
+    } catch (err) {
+      if (err instanceof AppError && err.code === "signedOut") this.account = null;
+      this.broadcast();
+      return fail(err);
+    }
+  }
+
+  private async startRun(req: StartRequest): Promise<Result<TrackedRun>> {
+    try {
+      const client = await this.ensureClient();
+      const process = this.processes.find((p) => p.id === req.processId);
+      if (!process) throw new AppError("http", { status: "404" });
+      const brief = await client.start({ process_id: process.id, text: req.text, values: req.values });
+      this.store.used(process.id);
+      return ok(this.tracker.add(brief, process, req.canPaste && Boolean(this.source)));
+    } catch (err) {
+      return fail(err);
+    }
+  }
+
+  private settled(run: TrackedRun): void {
+    const watching = this.mode === "panel" && this.octo.isFocused() && run.showResult;
+    if (!watching) {
+      this.tracker.markUnseen(run.id);
+      this.notify(run);
+    }
+    this.updateTray();
+  }
+
+  private notify(run: TrackedRun): void {
+    if (!Notification.isSupported()) return;
+    const title =
+      run.status === "succeeded"
+        ? this.t("notify.done", { name: run.name })
+        : run.status === "waiting_human"
+          ? this.t("notify.waiting", { name: run.name })
+          : this.t("notify.failed", { name: run.name });
+    const body = (run.status === "succeeded" ? run.result : run.error || "").slice(0, 240);
+    const n = new Notification({ title, body, icon: this.icon(), silent: false });
+    n.on("click", () => {
+      this.showPanel(null, "octopus");
+      this.octo.webContents.send(CH.showRunEvent, run.id);
+    });
+    n.show();
+  }
+
+  /** Puts the result in the clipboard, returns to the window the text came from and pastes it over the selection. */
+  private async pasteBack(text: string): Promise<boolean> {
+    await clipboard.writeText(text);
+    const source = this.source;
+    if (!this.keyboard || !source) return false;
+    this.closePanel();
+    if (!this.keyboard.focus(source)) return false;
+    await new Promise((r) => setTimeout(r, 120));
+    await this.keyboard.paste();
+    return true;
+  }
+
+  private openRun(id: string): void {
+    const run = this.tracker.list().find((r) => r.id === id);
+    if (run && isTrustedUrl(run.url)) void shell.openExternal(run.url);
+  }
+
+  // --- state and IPC ------------------------------------------------------------------------------------
+
+  state(): AppState {
+    return {
+      settings: this.store.get(),
+      account: this.account,
+      signingIn: this.signing !== null,
+      runs: this.tracker.list(),
+      mode: this.mode,
+      selectionUnavailable: this.keyboard === null,
+    };
+  }
+
+  private broadcast(): void {
+    const state = this.state();
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) win.webContents.send(CH.stateEvent, state);
+    }
+    this.updateTray();
+  }
+
+  /** Calls are accepted only from the app's own pages (dev server or packaged files). */
+  private trusted(e: IpcMainInvokeEvent | IpcMainEvent): boolean {
+    const url = e.senderFrame?.url ?? "";
+    return this.rendererUrl ? url.startsWith(this.rendererUrl) : url.startsWith("file://");
+  }
+
+  private handleIpc(): void {
+    const handle = <A extends unknown[], R>(channel: string, fn: (...args: A) => R | Promise<R>) =>
+      ipcMain.handle(channel, (e, ...args) => {
+        if (!this.trusted(e)) throw new Error("untrusted sender");
+        return fn(...(args as A));
+      });
+    const on = <A extends unknown[]>(channel: string, fn: (...args: A) => void) =>
+      ipcMain.on(channel, (e, ...args) => {
+        if (this.trusted(e)) fn(...(args as A));
+      });
+    const str = (v: unknown, max = 20_000) => (typeof v === "string" ? v.slice(0, max) : "");
+
+    handle(CH.state, () => this.state());
+    handle(CH.processes, () => this.listProcesses());
+    handle(CH.start, (req: StartRequest) =>
+      this.startRun({
+        processId: str(req?.processId, 36),
+        text: str(req?.text),
+        values: req?.values && typeof req.values === "object" ? req.values : {},
+        canPaste: Boolean(req?.canPaste),
+      }),
+    );
+    handle(CH.seen, (id?: string) => {
+      this.tracker.markSeen(typeof id === "string" ? id : undefined);
+      this.updateTray();
+    });
+    handle(CH.openRun, (id: string) => this.openRun(str(id, 36)));
+    handle(CH.copy, (text: string) => clipboard.writeText(str(text, 200_000)));
+    handle(CH.paste, (text: string) => this.pasteBack(str(text, 200_000)));
+    handle(CH.saveSettings, (patch: SettingsPatch) => {
+      const clean: SettingsPatch = {};
+      if (patch?.lang === "pl" || patch?.lang === "en") clean.lang = patch.lang;
+      if (typeof patch?.autostart === "boolean") clean.autostart = patch.autostart;
+      if (typeof patch?.showOctopus === "boolean") clean.showOctopus = patch.showOctopus;
+      return this.saveSettings(clean);
+    });
+    handle(CH.setShortcut, (acc: string) => this.setShortcut(str(acc, 60)));
+    handle(CH.pauseShortcut, (paused: boolean) => {
+      if (paused) globalShortcut.unregisterAll();
+      else this.applyShortcut(this.store.get().shortcut);
+    });
+    handle(CH.signIn, (server: string) => this.signIn(str(server, 500)));
+    handle(CH.cancelSignIn, () => this.signing?.abort());
+    handle(CH.signOut, () => this.signOut());
+
+    on(CH.openPanel, () => this.showPanel(null, "octopus"));
+    on(CH.closePanel, () => this.closePanel());
+    on(CH.openSettings, () => {
+      this.closePanel();
+      this.openSettings();
+    });
+    on(CH.dragStart, () => {
+      const b = this.octo.getBounds();
+      this.drag = { x: b.x, y: b.y };
+    });
+    on(CH.drag, (dx: number, dy: number) => {
+      if (!this.drag || !Number.isFinite(dx) || !Number.isFinite(dy)) return;
+      this.octo.setPosition(Math.round(this.drag.x + dx), Math.round(this.drag.y + dy));
+    });
+    on(CH.dragEnd, () => {
+      if (!this.drag) return;
+      this.drag = null;
+      if (this.mode === "idle") {
+        const b = this.octo.getBounds();
+        const p = clampPoint(b, IDLE, screen.getDisplayMatching(b).workArea);
+        this.octo.setPosition(p.x, p.y);
+        this.store.update({ position: p });
+      }
+    });
+  }
+
+  /** Label of the current shortcut for texts outside the windows. */
+  shortcutLabel(): string {
+    return label(this.store.get().shortcut, process.platform);
+  }
+}

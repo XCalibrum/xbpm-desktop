@@ -1,0 +1,37 @@
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
+import { CH, type XbpmBridge } from "@shared/bridge";
+
+function listen<T>(channel: string, cb: (value: T) => void): () => void {
+  const handler = (_e: IpcRendererEvent, value: T) => cb(value);
+  ipcRenderer.on(channel, handler);
+  return () => ipcRenderer.removeListener(channel, handler);
+}
+
+/** The only door from the windows to the main process: named calls, no raw IPC and no Node in the page. */
+const bridge: XbpmBridge = {
+  platform: process.platform,
+  getState: () => ipcRenderer.invoke(CH.state),
+  onState: (cb) => listen(CH.stateEvent, cb),
+  onCapture: (cb) => listen(CH.captureEvent, cb),
+  onShowRun: (cb) => listen(CH.showRunEvent, cb),
+  listProcesses: () => ipcRenderer.invoke(CH.processes),
+  start: (req) => ipcRenderer.invoke(CH.start, req),
+  markSeen: (runId) => ipcRenderer.invoke(CH.seen, runId),
+  openRun: (runId) => ipcRenderer.invoke(CH.openRun, runId),
+  copy: (text) => ipcRenderer.invoke(CH.copy, text),
+  pasteBack: (text) => ipcRenderer.invoke(CH.paste, text),
+  openPanel: () => ipcRenderer.send(CH.openPanel),
+  closePanel: () => ipcRenderer.send(CH.closePanel),
+  dragStart: () => ipcRenderer.send(CH.dragStart),
+  drag: (dx, dy) => ipcRenderer.send(CH.drag, dx, dy),
+  dragEnd: () => ipcRenderer.send(CH.dragEnd),
+  openSettings: () => ipcRenderer.send(CH.openSettings),
+  saveSettings: (patch) => ipcRenderer.invoke(CH.saveSettings, patch),
+  setShortcut: (accelerator) => ipcRenderer.invoke(CH.setShortcut, accelerator),
+  pauseShortcut: (paused) => ipcRenderer.invoke(CH.pauseShortcut, paused),
+  signIn: (server) => ipcRenderer.invoke(CH.signIn, server),
+  cancelSignIn: () => ipcRenderer.invoke(CH.cancelSignIn),
+  signOut: () => ipcRenderer.invoke(CH.signOut),
+};
+
+contextBridge.exposeInMainWorld("xbpm", bridge);

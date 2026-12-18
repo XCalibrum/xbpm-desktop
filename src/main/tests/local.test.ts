@@ -1,0 +1,152 @@
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import { createKeyboard, VK, type User32 } from "../keyboard";
+import { IDLE, PANEL, clampPoint, defaultIdle, panelFromOctopus, panelNearCursor } from "../placement";
+import { captureSelection, type Clip } from "../selection";
+import { SettingsStore, SystemVault, defaults, sanitize } from "../store";
+
+const dir = () => mkdtempSync(join(tmpdir(), "xbpm-desktop-"));
+
+describe("settings", () => {
+  it("checks every field and keeps the rest from defaults", () => {
+    const base = defaults("pl");
+    const s = sanitize({ lang: "de", shortcut: 5, recent: ["a", 3, "b"], position: { x: 10.4, y: "x" }, server: "https://x" }, base);
+    expect(s).toMatchObject({ lang: "pl", shortcut: base.shortcut, recent: ["a", "b"], position: null, server: "https://x" });
+  });
+
+  it("survives a damaged file and keeps recent processes first", () => {
+    const file = join(dir(), "settings.json");
+    writeFileSync(file, "{broken");
+    const store = new SettingsStore(file, defaults("en"));
+    expect(store.get().lang).toBe("en");
+    store.used("a");
+    store.used("b");
+    store.used("a");
+    expect(store.get().recent).toEqual(["a", "b"]);
+    expect(JSON.parse(readFileSync(file, "utf8")).recent).toEqual(["a", "b"]);
+  });
+});
+
+describe("vault", () => {
+  const crypto = (available: boolean) => ({
+    isEncryptionAvailable: () => available,
+    encryptString: (t: string) => Buffer.from(`enc:${t}`),
+    decryptString: (b: Buffer) => b.toString().replace(/^enc:/, ""),
+  });
+
+  it("keeps the refresh token encrypted by the system", () => {
+    const file = join(dir(), "session.bin");
+    new SystemVault(file, crypto(true)).save("r1");
+    expect(readFileSync(file, "utf8")).toBe("enc:r1");
+    expect(new SystemVault(file, crypto(true)).load()).toBe("r1");
+    new SystemVault(file, crypto(true)).save(null);
+    expect(existsSync(file)).toBe(false);
+  });
+
+  it("never writes plain text when the system cannot encrypt", () => {
+    const file = join(dir(), "session.bin");
+    const vault = new SystemVault(file, crypto(false));
+    vault.save("r1");
+    expect(vault.load()).toBe("r1");
+    expect(existsSync(file)).toBe(false);
+  });
+});
+
+function fakeUser32(heldFor = 0) {
+  const events: string[] = [];
+  let polls = 0;
+  const u: User32 = {
+    GetForegroundWindow: () => "hwnd-1",
+    SetForegroundWindow: () => true,
+    IsWindow: (h) => h === "hwnd-1",
+    GetAsyncKeyState: (vk) => (vk === VK.MENU && polls++ < heldFor ? 0x8000 : 0),
+    keybd_event: (vk, _s, flags) => events.push(`${vk.toString(16)}${flags & 2 ? "↑" : "↓"}`),
+  };
+  return { u, events };
+}
+
+describe("keyboard", () => {
+  it("waits until the shortcut keys are released, then presses Ctrl+C", async () => {
+    const { u, events } = fakeUser32(3);
+    await createKeyboard(u, { step: 1 }).copy();
+    expect(events).toEqual(["11↓", "43↓", "43↑", "11↑"]);
+  });
+
+  it("lifts keys still held after the limit", async () => {
+    const { u, events } = fakeUser32(1000);
+    await createKeyboard(u, { step: 1, releaseMs: 5 }).paste();
+    expect(events).toEqual(["12↑", "11↓", "56↓", "56↑", "11↑"]);
+  });
+
+  it("brings back only a window that still exists", () => {
+    const { u } = fakeUser32();
+    const kb = createKeyboard(u);
+    expect(kb.focus("hwnd-1")).toBe(true);
+    expect(kb.focus("closed")).toBe(false);
+  });
+});
+
+describe("selection", () => {
+  function clip(initial: string[] | null, copied: string) {
+    let content: string[] | null = initial;
+    const c: Clip<string[]> & { content: () => string[] | null } = {
+      snapshot: async () => (content ? [...content] : null),
+      restore: async (s) => {
+        content = s;
+      },
+      clear: () => {
+        content = null;
+      },
+      readText: async () => content?.[0] ?? "",
+      content: () => content,
+    };
+    const keyboard = {
+      foreground: () => null,
+      focus: () => true,
+      paste: async () => {},
+      copy: vi.fn(async () => {
+        if (copied) setTimeout(() => (content = [copied]), 5);
+      }),
+    };
+    return { c, keyboard };
+  }
+
+  it("reads the selection and puts the old clipboard back", async () => {
+    const { c, keyboard } = clip(["old", "<b>old</b>"], "selected");
+    expect(await captureSelection(keyboard, c, { step: 2 })).toBe("selected");
+    expect(c.content()).toEqual(["old", "<b>old</b>"]);
+  });
+
+  it("returns empty text when nothing is selected and leaves an empty clipboard empty", async () => {
+    const { c, keyboard } = clip(null, "");
+    expect(await captureSelection(keyboard, c, { waitMs: 10, step: 2 })).toBe("");
+    expect(c.content()).toBeNull();
+  });
+});
+
+describe("placement", () => {
+  const work = { x: 0, y: 0, width: 1920, height: 1040 };
+
+  it("starts bottom right and stays on screen", () => {
+    const p = defaultIdle(work);
+    expect(p.x + IDLE.width).toBeLessThanOrEqual(1920);
+    expect(p.y + IDLE.height).toBeLessThanOrEqual(1040);
+    expect(clampPoint({ x: 5000, y: -40 }, IDLE, work)).toEqual({ x: 1920 - IDLE.width, y: 0 });
+  });
+
+  it("opens the panel next to the pointer and flips at the screen edge", () => {
+    expect(panelNearCursor({ x: 100, y: 100 }, work)).toMatchObject({ x: 112, y: 112 });
+    const edge = panelNearCursor({ x: 1900, y: 1000 }, work);
+    expect(edge.x + PANEL.width).toBeLessThanOrEqual(1900);
+    expect(edge.y + PANEL.height).toBeLessThanOrEqual(1000);
+  });
+
+  it("grows the panel from the octopus towards the middle", () => {
+    const octo = { ...defaultIdle(work), ...IDLE };
+    const panel = panelFromOctopus(octo, work);
+    expect(panel.x + panel.width).toBe(octo.x + octo.width);
+    expect(panel.y + panel.height).toBe(octo.y + octo.height);
+  });
+});

@@ -1,0 +1,112 @@
+import { vi } from "vitest";
+import type { XbpmBridge } from "@shared/bridge";
+import type { Account, AppState, Capture, ChannelProcess, Result, StartRequest, TrackedRun } from "@shared/types";
+import { DEFAULT_SHORTCUT } from "@shared/accelerator";
+
+export const PROCESSES: ChannelProcess[] = [
+  { id: "p1", name: "Popraw angielski", description: "Poprawia gramatykę", input_key: "text", show_result: true, inputs: [{ key: "text", label: "Tekst", type: "textarea", required: true }] },
+  {
+    id: "p2",
+    name: "Odpowiedz z wiedzy",
+    description: "Szuka w bazie wiedzy",
+    input_key: "",
+    show_result: false,
+    inputs: [],
+  },
+  {
+    id: "p3",
+    name: "Zgłoś do działu",
+    description: "",
+    input_key: "text",
+    show_result: true,
+    inputs: [
+      { key: "text", label: "Opis", type: "textarea", required: false },
+      { key: "team", label: "Dział", type: "choice", required: true, options: [{ key: "it", label: "IT" }, { key: "hr", label: "Kadry" }] },
+      { key: "urgent", label: "Pilne", type: "boolean", required: false },
+    ],
+  },
+];
+
+export function makeState(patch: Partial<AppState> = {}): AppState {
+  return {
+    settings: {
+      server: "https://xbpm.example.com",
+      lang: "pl",
+      shortcut: DEFAULT_SHORTCUT,
+      autostart: false,
+      position: null,
+      recent: [],
+      showOctopus: true,
+    },
+    account: { username: "anna", display_name: "Anna Nowak" },
+    signingIn: false,
+    runs: [],
+    mode: "panel",
+    selectionUnavailable: false,
+    ...patch,
+  };
+}
+
+export function run(patch: Partial<TrackedRun> = {}): TrackedRun {
+  return {
+    id: "r1",
+    processId: "p1",
+    name: "Popraw angielski",
+    status: "running",
+    result: "",
+    error: null,
+    url: "https://xbpm.example.com/runs/r1",
+    showResult: true,
+    canPaste: true,
+    startedAt: 0,
+    seen: true,
+    ...patch,
+  };
+}
+
+/** A `window.xbpm` for tests: records calls and lets the test push state and captures. */
+export function installBridge(state: AppState) {
+  let current = state;
+  const stateListeners = new Set<(s: AppState) => void>();
+  const captureListeners = new Set<(c: Capture) => void>();
+  const runListeners = new Set<(id: string) => void>();
+  const bridge = {
+    platform: "win32",
+    getState: vi.fn(async () => current),
+    onState: (cb: (s: AppState) => void) => (stateListeners.add(cb), () => stateListeners.delete(cb)),
+    onCapture: (cb: (c: Capture) => void) => (captureListeners.add(cb), () => captureListeners.delete(cb)),
+    onShowRun: (cb: (id: string) => void) => (runListeners.add(cb), () => runListeners.delete(cb)),
+    listProcesses: vi.fn(async (): Promise<Result<ChannelProcess[]>> => ({ ok: true, value: PROCESSES })),
+    start: vi.fn(async (_req: StartRequest): Promise<Result<TrackedRun>> => ({ ok: true, value: run() })),
+    markSeen: vi.fn(async () => {}),
+    openRun: vi.fn(async () => {}),
+    copy: vi.fn(async () => {}),
+    pasteBack: vi.fn(async () => true),
+    openPanel: vi.fn(),
+    closePanel: vi.fn(),
+    dragStart: vi.fn(),
+    drag: vi.fn(),
+    dragEnd: vi.fn(),
+    openSettings: vi.fn(),
+    saveSettings: vi.fn(async () => ({ ok: true as const, value: current })),
+    setShortcut: vi.fn(async () => ({ ok: true as const, value: current })),
+    pauseShortcut: vi.fn(async () => {}),
+    signIn: vi.fn(async (_server: string): Promise<Result<Account>> => ({ ok: true, value: { username: "anna", display_name: "Anna" } })),
+    cancelSignIn: vi.fn(async () => {}),
+    signOut: vi.fn(async () => {}),
+  } satisfies XbpmBridge;
+  window.xbpm = bridge;
+  return {
+    bridge,
+    push(next: Partial<AppState>) {
+      current = { ...current, ...next };
+      stateListeners.forEach((cb) => cb(current));
+    },
+    capture(c: Capture) {
+      captureListeners.forEach((cb) => cb(c));
+    },
+    showRun(id: string) {
+      runListeners.forEach((cb) => cb(id));
+    },
+  };
+}
