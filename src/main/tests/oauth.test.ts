@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { AppError } from "../errors";
 import { apiBase, authorizeUrl, discover, login, type Metadata } from "../oauth";
 import { challengeFor, createVerifier } from "../pkce";
-import { isLocalHost, isTrustedUrl, normalizeServer } from "../server";
+import { isLocalHost, isOwnPage, isRunLink, isTrustedUrl, normalizeServer } from "../server";
 
 const META: Metadata = {
   issuer: "https://xbpm.example.com",
@@ -36,6 +36,27 @@ describe("server address", () => {
     expect(isLocalHost("xbpm.lan")).toBe(true);
     expect(isLocalHost("8.8.8.8")).toBe(false);
     expect(isTrustedUrl("javascript:alert(1)")).toBe(false);
+  });
+
+  it("opens run links only on the XBPM the person signed in to", () => {
+    const authorize = META.authorization_endpoint;
+    expect(isRunLink("https://xbpm.example.com/runs/42", authorize)).toBe(true);
+    expect(isRunLink("https://evil.example.com/runs/42", authorize)).toBe(false);
+    expect(isRunLink("https://xbpm.example.com.evil.io/runs/42", authorize)).toBe(false);
+    expect(isRunLink("http://xbpm.example.com/runs/42", authorize)).toBe(false);
+    expect(isRunLink("file:///C:/Windows/system32/calc.exe", authorize)).toBe(false);
+  });
+
+  it("accepts IPC only from the app's own pages", () => {
+    const file = "file:///C:/Program%20Files/XBPM/resources/app.asar/out/renderer/index.html";
+    expect(isOwnPage(`${file}#panel`, undefined, file)).toBe(true);
+    expect(isOwnPage(file.replace("C:", "c:"), undefined, file)).toBe(true);
+    expect(isOwnPage("file:///C:/Users/x/Downloads/index.html", undefined, file)).toBe(false);
+    expect(isOwnPage("file://share/out/renderer/index.html", undefined, file)).toBe(false);
+    expect(isOwnPage("https://evil.example.com/", undefined, file)).toBe(false);
+    expect(isOwnPage("http://localhost:5173/#octopus", "http://localhost:5173", file)).toBe(true);
+    expect(isOwnPage("http://localhost:5173.evil.io/", "http://localhost:5173", file)).toBe(false);
+    expect(isOwnPage("", undefined, file)).toBe(false);
   });
 });
 

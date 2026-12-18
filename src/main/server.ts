@@ -47,3 +47,28 @@ export function normalizeServer(raw: string): string | null {
   if (!isTrustedUrl(url.href)) return null;
   return `${url.origin}${url.pathname}`.replace(/\/+$/, "");
 }
+
+/** Link to a run opened in the browser: only a trusted address on the XBPM the person signed in to. */
+export function isRunLink(raw: string, authorizeEndpoint: string): boolean {
+  if (!isTrustedUrl(raw)) return false;
+  try {
+    return new URL(raw).origin === new URL(authorizeEndpoint).origin;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * IPC sender is one of the app's own pages: the dev server origin, or the packaged renderer file (any view in
+ * the hash). Another local file or page gets nothing.
+ */
+export function isOwnPage(senderUrl: string, rendererUrl: string | undefined, rendererFileUrl: string): boolean {
+  try {
+    const url = new URL(senderUrl);
+    if (rendererUrl) return url.origin === new URL(rendererUrl).origin;
+    const own = new URL(rendererFileUrl);
+    return url.protocol === "file:" && !url.host && url.pathname.toLowerCase() === own.pathname.toLowerCase();
+  } catch {
+    return false;
+  }
+}

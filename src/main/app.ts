@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import {
   app,
   BrowserWindow,
@@ -27,7 +28,7 @@ import { discover, login } from "./oauth";
 import { IDLE, clampPoint, defaultIdle, panelFromOctopus, panelNearCursor, type Point, type Rect } from "./placement";
 import { RunTracker } from "./runs";
 import { captureSelection } from "./selection";
-import { isTrustedUrl, normalizeServer } from "./server";
+import { isOwnPage, isRunLink, normalizeServer } from "./server";
 import { SettingsStore, SystemVault, defaults } from "./store";
 
 const ok = <T>(value: T): Result<T> => ({ ok: true, value });
@@ -440,7 +441,8 @@ export class DesktopApp {
 
   private openRun(id: string): void {
     const run = this.tracker.list().find((r) => r.id === id);
-    if (run && isTrustedUrl(run.url)) void shell.openExternal(run.url);
+    const authorize = this.client?.meta.authorization_endpoint ?? "";
+    if (run && isRunLink(run.url, authorize)) void shell.openExternal(run.url);
   }
 
   // --- state and IPC ------------------------------------------------------------------------------------
@@ -466,8 +468,8 @@ export class DesktopApp {
 
   /** Calls are accepted only from the app's own pages (dev server or packaged files). */
   private trusted(e: IpcMainInvokeEvent | IpcMainEvent): boolean {
-    const url = e.senderFrame?.url ?? "";
-    return this.rendererUrl ? url.startsWith(this.rendererUrl) : url.startsWith("file://");
+    const file = pathToFileURL(join(__dirname, "../renderer/index.html")).href;
+    return isOwnPage(e.senderFrame?.url ?? "", this.rendererUrl, file);
   }
 
   private handleIpc(): void {
