@@ -47,7 +47,7 @@ jobs:
           - os: windows-latest
             script: dist
             name: windows
-          - os: macos-latest
+          - os: macos-15-intel
             script: dist:mac
             name: mac
           - os: ubuntu-latest
