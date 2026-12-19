@@ -13,6 +13,8 @@ import { isTrustedUrl } from "./server";
 
 export const CLIENT_ID = "xbpm-desktop";
 export const SCOPES = "processes.read runs.start runs.read";
+/** Asked for only when the server offers it (an older XBPM refuses an unknown scope). */
+export const TASKS_SCOPE = "tasks.read";
 export const LOGIN_TIMEOUT_MS = 5 * 60_000;
 const TOKEN_PATH = "/api/ext/oauth/token";
 
@@ -23,6 +25,7 @@ export interface Metadata {
   authorization_endpoint: string;
   token_endpoint: string;
   revocation_endpoint?: string;
+  scopes_supported?: string[];
 }
 
 export interface Tokens {
@@ -49,6 +52,9 @@ export async function discover(server: string, fetchFn: FetchFn = fetch): Promis
   }
   if (!res.ok || !(res.headers.get("content-type") ?? "").includes("json")) throw new AppError("notXbpm");
   const meta = (await res.json()) as Partial<Metadata> & { code_challenge_methods_supported?: string[] };
+  const supported = Array.isArray(meta.scopes_supported)
+    ? meta.scopes_supported.filter((x): x is string => typeof x === "string").slice(0, 50)
+    : undefined;
   const endpoints = [meta.authorization_endpoint, meta.token_endpoint];
   if (
     !endpoints.every((u): u is string => typeof u === "string" && isTrustedUrl(u)) ||
@@ -63,7 +69,13 @@ export async function discover(server: string, fetchFn: FetchFn = fetch): Promis
     authorization_endpoint: meta.authorization_endpoint as string,
     token_endpoint: meta.token_endpoint,
     revocation_endpoint: revocation,
+    scopes_supported: supported,
   };
+}
+
+/** Scopes the app asks for: tasks too when this XBPM knows them. */
+export function scopesFor(meta: Metadata): string {
+  return meta.scopes_supported?.includes(TASKS_SCOPE) ? `${SCOPES} ${TASKS_SCOPE}` : SCOPES;
 }
 
 /** Address of the XBPM API: the token endpoint without its path (through the bridge it is the public address). */
@@ -142,7 +154,7 @@ export function authorizeUrl(meta: Metadata, redirectUri: string, state: string,
     response_type: "code",
     client_id: CLIENT_ID,
     redirect_uri: redirectUri,
-    scope: SCOPES,
+    scope: scopesFor(meta),
     state,
     code_challenge: challenge,
     code_challenge_method: "S256",

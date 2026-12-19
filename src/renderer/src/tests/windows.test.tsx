@@ -203,6 +203,18 @@ describe("settings window", () => {
     expect(fake.bridge.cancelSignIn).toHaveBeenCalled();
   });
 
+  it("turns task notifications off and asks to sign in again without the consent", async () => {
+    const fake = installBridge(makeState({ tasks: { status: "consent", count: 0 } }));
+    render(<App view="settings" />);
+    const box = await screen.findByLabelText("Powiadamiaj o nowych zadaniach w XBPM");
+    expect(box).toBeChecked();
+    expect(screen.getByText(/To logowanie nie obejmuje zadań/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Zaloguj ponownie" }));
+    expect(fake.bridge.signIn).toHaveBeenCalledWith("https://xbpm.example.com");
+    await userEvent.click(box);
+    expect(fake.bridge.saveSettings).toHaveBeenCalledWith({ taskNotify: false });
+  });
+
   it("records a new shortcut with the old one paused", async () => {
     const fake = installBridge(makeState());
     render(<App view="settings" />);

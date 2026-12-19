@@ -22,6 +22,7 @@ export function defaults(lang: Lang): Settings {
     excluded: [...DEFAULT_EXCLUDED],
     paused: false,
     historyLimit: DEFAULT_HISTORY_LIMIT,
+    taskNotify: true,
   };
 }
 
@@ -50,6 +51,7 @@ export function sanitize(raw: unknown, fallback: Settings): Settings {
       typeof o.historyLimit === "number" && Number.isFinite(o.historyLimit)
         ? Math.min(5000, Math.max(0, Math.round(o.historyLimit)))
         : fallback.historyLimit,
+    taskNotify: typeof o.taskNotify === "boolean" ? o.taskNotify : fallback.taskNotify,
   };
 }
 

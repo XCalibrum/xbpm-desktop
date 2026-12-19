@@ -27,6 +27,7 @@ function fakeServer() {
   let refresh = "r0";
   let access = "";
   let n = 0;
+  let noTasksScope = false;
   const calls: string[] = [];
   const fetchFn = vi.fn(async (input: unknown, init?: RequestInit) => {
     const url = String(input);
@@ -49,6 +50,9 @@ function fakeServer() {
     if (auth !== `Bearer ${access}`) return json({ error: { code: "ext.unauthorized", message: "Zaloguj się ponownie" } }, 401);
     if (url.endsWith("/processes")) return json({ items: [{ id: "p1", name: "Popraw angielski" }] });
     if (url.endsWith("/runs")) return json({ error: { code: "ext.channel", message: "Proces nie jest dostępny." } }, 404);
+    if (url.endsWith("/tasks") && noTasksScope)
+      return json({ error: { code: "ext.scope", message: "Aplikacja nie ma zgody na tę operację." } }, 403);
+    if (url.endsWith("/tasks")) return json({ items: [{ id: "t1", title: "Zatwierdź umowę", url: "https://x.example.com/tasks?task=t1" }] });
     return json({ username: "anna", display_name: "Anna Nowak" });
   });
   return {
@@ -57,6 +61,9 @@ function fakeServer() {
     revokeAll: () => {
       access = "";
       refresh = "gone";
+    },
+    dropTasksScope: () => {
+      noTasksScope = true;
     },
     expireAccess: () => {
       access = "fresh-only-after-refresh";
@@ -117,6 +124,14 @@ describe("XbpmClient", () => {
     await client.signOut();
     expect(server.calls).toContain("revoke");
     expect(vault.token).toBeNull();
+  });
+
+  it("reads open tasks and tells a missing consent apart", async () => {
+    const server = fakeServer();
+    const client = new XbpmClient(META, new MemoryVault(), server.fetchFn);
+    await expect(client.tasks()).resolves.toMatchObject([{ id: "t1", title: "Zatwierdź umowę" }]);
+    server.dropTasksScope();
+    await expect(client.tasks()).rejects.toMatchObject({ code: "scope" });
   });
 
   it("without a token asks to sign in", async () => {

@@ -42,6 +42,7 @@ export function makeState(patch: Partial<AppState> = {}): AppState {
       excluded: ["keepass.exe"],
       paused: false,
       historyLimit: 100,
+      taskNotify: true,
     },
     account: { username: "anna", display_name: "Anna Nowak" },
     signingIn: false,
@@ -51,6 +52,7 @@ export function makeState(patch: Partial<AppState> = {}): AppState {
     mouseUnavailable: false,
     version: "0.1.0",
     update: null,
+    tasks: { status: "ok", count: 0 },
     ...patch,
   };
 }

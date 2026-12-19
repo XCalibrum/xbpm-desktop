@@ -16,6 +16,10 @@ result back: copy it, or paste it over the selection.
    processes you may run. Recently used ones come first.
 4. A process with *show result* opens its result in the window. Others run in the background and the octopus
    tells you with a notification and a badge.
+5. When a process waits for you in XBPM (an approval, a question from an agent, a form to fill in), a system
+   notification says so. Clicking it opens that task in the browser. The tray menu shows how many tasks wait.
+   The app asks XBPM for your open tasks once a minute (and right after the computer wakes up), so it works the
+   same when XBPM is reached directly and through the bridge. Turn it off in Settings, Account tab.
 
 The app talks only to your XBPM server, through the public API `/api/ext/v1`. No telemetry.
 
@@ -133,6 +137,10 @@ wynik: skopiuj go albo wklej w miejsce zaznaczenia.
    używane na górze.
 4. Proces z opcją „Pokaż wynik od razu” pokazuje wynik w oknie. Pozostałe działają w tle, a o końcu informuje
    powiadomienie i znaczek na ośmiornicy.
+5. Gdy proces czeka na Ciebie w XBPM (akceptacja, pytanie agenta, formularz do wypełnienia), pokazuje się
+   powiadomienie systemowe. Kliknięcie otwiera to zadanie w przeglądarce, a menu ikony w zasobniku pokazuje, ile
+   zadań czeka. Aplikacja pyta XBPM o Twoje otwarte zadania co minutę (i zaraz po wybudzeniu komputera), więc działa
+   tak samo przy połączeniu wprost i przez most. Wyłączysz to w Ustawieniach, zakładka Konto.
 
 Sposób wywołania wybierasz w Ustawieniach (skrót działa zawsze): „Po zaznaczeniu” (mała ośmiornica przy
 kursorze po zaznaczeniu myszą, domyślnie), „Ctrl + prawy przycisk” albo „Tylko skrót klawiszowy”. Reagowanie na

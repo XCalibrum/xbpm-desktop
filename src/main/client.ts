@@ -1,4 +1,4 @@
-import type { Account, ChannelProcess, RunBrief, RunDetail } from "@shared/types";
+import type { Account, ChannelProcess, OpenTask, RunBrief, RunDetail } from "@shared/types";
 import { AppError, serverMessage } from "./errors";
 import { apiBase, refresh, revoke, type FetchFn, type Metadata, type Tokens } from "./oauth";
 
@@ -103,6 +103,8 @@ export class XbpmClient {
     }
     if (!res.ok) {
       const err = await serverMessage(res);
+      // the consent lacks the scope (signed in before the app asked for it): signing in again fixes it
+      if (res.status === 403 && err?.code === "ext.scope") throw new AppError("scope");
       if (err?.message) throw new AppError("server.message", { message: err.message });
       throw new AppError("http", { status: String(res.status) });
     }
@@ -123,6 +125,11 @@ export class XbpmClient {
 
   run(id: string): Promise<RunDetail> {
     return this.request<RunDetail>("GET", `/runs/${encodeURIComponent(id)}`);
+  }
+
+  /** Open tasks the person decides in XBPM, newest first. */
+  async tasks(): Promise<OpenTask[]> {
+    return (await this.request<{ items: OpenTask[] }>("GET", "/tasks")).items;
   }
 
   /** Sign out: XBPM forgets the refresh token, the app forgets both tokens. */

@@ -289,6 +289,41 @@ function Calling({ state }: { state: AppState }) {
   );
 }
 
+/** Notifications about tasks waiting in XBPM (part of the account: they come from the signed in person). */
+function TaskOptions({ state }: { state: AppState }) {
+  const t = useT(state.settings.lang);
+  const s = state.settings;
+  const [problem, setProblem] = useState("");
+  const again = async () => {
+    setProblem("");
+    const r = await bridge().signIn(s.server);
+    if (!r.ok && r.error.code !== "cancelled") setProblem(errorText(t, r.error));
+  };
+  return (
+    <section>
+      <label className="check">
+        <input type="checkbox" checked={s.taskNotify} onChange={(e) => void bridge().saveSettings({ taskNotify: e.target.checked })} />
+        {t("settings.taskNotify")}
+      </label>
+      <small>{t("settings.taskNotifyHelp")}</small>
+      {s.taskNotify && state.tasks.status === "consent" && (
+        <div className="row">
+          <p className="note">{t("settings.taskConsent")}</p>
+          <button type="button" onClick={() => void again()} disabled={state.signingIn}>
+            {t("settings.signInAgain")}
+          </button>
+        </div>
+      )}
+      {s.taskNotify && state.tasks.status === "unsupported" && <p className="note">{t("settings.taskUnsupported")}</p>}
+      {problem && (
+        <p className="error" role="alert">
+          {problem}
+        </p>
+      )}
+    </section>
+  );
+}
+
 function AppOptions({ state }: { state: AppState }) {
   const t = useT(state.settings.lang);
   const s = state.settings;
@@ -415,7 +450,12 @@ export function SettingsWindow({ state }: { state: AppState }) {
         <p className="version">{t("settings.version", { version: state.version })}</p>
       </aside>
       <main className="settings" id="tab-body" role="tabpanel" aria-labelledby={`tab-${tab}`}>
-        {tab === "account" && <Account state={state} />}
+        {tab === "account" && (
+          <>
+            <Account state={state} />
+            {state.account && <TaskOptions state={state} />}
+          </>
+        )}
         {tab === "calling" && <Calling state={state} />}
         {tab === "app" && (
           <>

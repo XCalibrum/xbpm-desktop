@@ -32,6 +32,8 @@ export interface Settings {
   paused: boolean;
   /** How many finished runs the history on disk keeps (0 turns it off). */
   historyLimit: number;
+  /** System notification when a new task waits for the person in XBPM. */
+  taskNotify: boolean;
 }
 
 /** Choices offered for the length of the history. */
@@ -133,6 +135,24 @@ export interface Capture {
   editable?: Editable;
 }
 
+/** An open task in XBPM that the person decides (approval, question from an agent, form to fill in). */
+export interface OpenTask {
+  id: string;
+  kind: string;
+  title: string;
+  process_name: string;
+  run_id: string;
+  created_at: string;
+  /** The task in XBPM, opened in the browser. */
+  url: string;
+}
+
+/**
+ * Tasks polling: off (signed out or turned off), ok, consent (signed in before the app asked for tasks, sign in
+ * again) or unsupported (an older XBPM without the address).
+ */
+export type TasksStatus = "off" | "ok" | "consent" | "unsupported";
+
 export type OctoMode = "idle" | "panel";
 
 export interface AppState {
@@ -149,6 +169,8 @@ export interface AppState {
   version: string;
   /** A newer version downloaded and waiting to be installed, null when there is none. */
   update: string | null;
+  /** Open tasks waiting for the person in XBPM. */
+  tasks: { status: TasksStatus; count: number };
 }
 
 export interface StartRequest {

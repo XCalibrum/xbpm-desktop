@@ -173,5 +173,8 @@ describe("login", () => {
     const url = new URL(authorizeUrl(META, "http://127.0.0.1:5000/callback", "s", "c"));
     expect(url.origin + url.pathname).toBe(META.authorization_endpoint);
     expect(url.searchParams.get("scope")).toBe("processes.read runs.start runs.read");
+    // tasks only when the server offers them (an older XBPM refuses an unknown scope)
+    const withTasks = new URL(authorizeUrl({ ...META, scopes_supported: ["processes.read", "tasks.read"] }, "http://127.0.0.1:5000/callback", "s", "c"));
+    expect(withTasks.searchParams.get("scope")).toBe("processes.read runs.start runs.read tasks.read");
   });
 });

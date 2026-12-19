@@ -9,6 +9,7 @@ import {
   Menu,
   nativeImage,
   Notification,
+  powerMonitor,
   safeStorage,
   screen,
   shell,
@@ -29,6 +30,7 @@ import {
   type Editable,
   type ChannelProcess,
   type OctoMode,
+  type OpenTask,
   type Result,
   type StartRequest,
   type TrackedRun,
@@ -43,6 +45,7 @@ import { MouseHook } from "./mouse";
 import { discover, login } from "./oauth";
 import { BUBBLE, IDLE, clampPoint, defaultIdle, panelFromOctopus, panelNearCursor, type Point, type Rect } from "./placement";
 import { RunTracker } from "./runs";
+import { TaskWatcher, type TaskSource } from "./tasks";
 import { captureSelection } from "./selection";
 import { isOwnPage, isRunLink, normalizeServer } from "./server";
 import { SettingsStore, SystemVault, defaults } from "./store";
@@ -71,6 +74,7 @@ export class DesktopApp {
   private readonly store: SettingsStore;
   private readonly vault: SystemVault;
   private readonly tracker: RunTracker;
+  private readonly tasks: TaskWatcher;
   private readonly history: History;
   private keyboard: Keyboard | null = null;
   private client: XbpmClient | null = null;
@@ -111,6 +115,10 @@ export class DesktopApp {
       changed: () => this.broadcast(),
       settled: (run) => this.settled(run),
     });
+    this.tasks = new TaskWatcher(() => this.taskSource(), {
+      changed: () => this.broadcast(),
+      arrived: (tasks, first) => this.tasksArrived(tasks, first),
+    });
   }
 
   private t(key: TextKey, params: Record<string, string | number> = {}): string {
@@ -130,12 +138,19 @@ export class DesktopApp {
     if (app.isPackaged && installedWithSetup(app.getPath("exe"), app.getName())) this.updates.start();
     if (this.store.get().showOctopus) this.octo.showInactive();
     if (!this.store.get().server || !this.vault.load()) this.openSettings();
-    else void this.refreshAccount();
+    else {
+      void this.refreshAccount();
+      this.watchTasks();
+    }
+    // after sleep the computer missed the polls: ask right away
+    powerMonitor.on("resume", () => this.tasks.pollNow());
+    powerMonitor.on("unlock-screen", () => this.tasks.pollNow());
   }
 
   shutdown(): void {
     this.quitting = true;
     this.tracker.dispose();
+    this.tasks.dispose();
     this.mouse.stop();
     this.uia.dispose();
     this.updates.dispose();
@@ -482,10 +497,18 @@ export class DesktopApp {
     if (!this.tray) return;
     const s = this.store.get();
     const unseen = this.tracker.unseen;
-    this.tray.setToolTip(unseen ? `${this.t("app.name")}\n${this.t("octo.unseen", { count: unseen })}` : this.t("app.name"));
+    const waiting = this.tasks.list();
+    const tip = [this.t("app.name")];
+    if (unseen) tip.push(this.t("octo.unseen", { count: unseen }));
+    if (waiting.length) tip.push(this.t("tray.tasks", { count: waiting.length }));
+    this.tray.setToolTip(tip.join("\n"));
     this.tray.setContextMenu(
       Menu.buildFromTemplate([
         { label: this.t("tray.open"), click: () => this.showPanel(null, "octopus") },
+        ...(waiting.length
+          ? [{ label: this.t("tray.tasks", { count: waiting.length }), click: () => this.openTaskList(waiting[0]?.url ?? "") }]
+          : []),
+        ...(this.tasks.status === "consent" ? [{ label: this.t("tray.tasksConsent"), click: () => this.openSettings() }] : []),
         {
           label: s.showOctopus ? this.t("tray.hide") : this.t("tray.show"),
           click: () => this.saveSettings({ showOctopus: !s.showOctopus }),
@@ -550,6 +573,7 @@ export class DesktopApp {
     if (next.lang !== before.lang && this.settingsWin) this.settingsWin.setTitle(`${this.t("app.name")}: ${this.t("settings.title")}`);
     if (next.historyLimit !== before.historyLimit) this.history.trim();
     if (next.trigger !== before.trigger || next.paused !== before.paused) void this.applyTrigger();
+    if (next.taskNotify !== before.taskNotify) this.watchTasks();
     this.updateTray();
     this.broadcast();
     return ok(this.state());
@@ -611,6 +635,7 @@ export class DesktopApp {
       this.account = await this.client.me();
       this.followAccountLang();
       this.processes = [];
+      this.watchTasks();
       this.settingsWin?.show();
       this.settingsWin?.focus();
       return ok(this.account);
@@ -628,6 +653,7 @@ export class DesktopApp {
     this.clientFor = "";
     this.account = null;
     this.processes = [];
+    this.tasks.stop();
     if (client) await client.signOut();
     else this.vault.save(null);
     this.broadcast();
@@ -702,18 +728,79 @@ export class DesktopApp {
         : run.status === "waiting_human"
           ? this.t("notify.waiting", { name: run.name })
           : this.t("notify.failed", { name: run.name });
-    const body = (run.status === "succeeded" ? run.result : run.error || "").slice(0, 240);
-    const n = new Notification({ title, body, icon: this.icon(), silent: false });
+    const body = run.status === "succeeded" ? run.result : run.error || "";
+    this.toast(title, body, () => {
+      this.showPanel(null, "octopus");
+      this.octo.webContents.send(CH.showRunEvent, run.id);
+    });
+  }
+
+  // --- tasks waiting in XBPM ----------------------------------------------------------------------------
+
+  /** Polls tasks while someone is signed in and the notifications are on (started again after each sign in). */
+  private watchTasks(): void {
+    if (this.store.get().taskNotify && this.vault.load()) this.tasks.start();
+    else this.tasks.stop();
+  }
+
+  /** The client, or null when nobody is signed in (polling stops). Other errors are retried on the next tick. */
+  private async taskSource(): Promise<TaskSource | null> {
+    try {
+      return await this.ensureClient();
+    } catch (err) {
+      if (err instanceof AppError && err.code === "signedOut") return null;
+      throw err;
+    }
+  }
+
+  /**
+   * New tasks: one toast each (a few at most), clicking opens the task in XBPM. On the first poll after starting
+   * the app or signing in only one toast says how many tasks are waiting. Tasks of runs started here, already
+   * announced as waiting, get no second toast.
+   */
+  private tasksArrived(tasks: OpenTask[], first: boolean): void {
+    if (!Notification.isSupported()) return;
+    const announced = new Set(this.tracker.list().filter((r) => r.status === "waiting_human").map((r) => r.id));
+    const fresh = tasks.filter((task) => !announced.has(task.run_id));
+    if (!fresh.length) return;
+    if (first || fresh.length > 3) {
+      const key = first ? "notify.tasksWaiting" : "notify.tasksNew";
+      this.toast(this.t(key, { count: fresh.length }), "", () => this.openTaskList(fresh[0]?.url ?? ""));
+      return;
+    }
+    for (const task of fresh) {
+      this.toast(this.t("notify.task", { title: task.title }), task.process_name, () => this.openLink(task.url));
+    }
+  }
+
+  private toast(title: string, body: string, onClick: () => void): void {
+    const n = new Notification({ title, body: body.slice(0, 240), icon: this.icon(), silent: false });
     this.toasts.add(n);
     const forget = () => this.toasts.delete(n);
     n.on("close", forget);
     n.on("failed", forget);
     n.on("click", () => {
       forget();
-      this.showPanel(null, "octopus");
-      this.octo.webContents.send(CH.showRunEvent, run.id);
+      onClick();
     });
     n.show();
+  }
+
+  /** Opens an address in the browser, only on the XBPM the person signed in to. */
+  private openLink(url: string): void {
+    const authorize = this.client?.meta.authorization_endpoint ?? "";
+    if (isRunLink(url, authorize)) void shell.openExternal(url);
+  }
+
+  /** The task list in XBPM (the link of a task without the task). */
+  private openTaskList(taskUrl: string): void {
+    try {
+      const url = new URL(taskUrl);
+      url.search = "";
+      this.openLink(url.href);
+    } catch {
+      // not an address
+    }
   }
 
   /** Puts the result in the clipboard, returns to the window the text came from and pastes it over the selection. */
@@ -747,6 +834,7 @@ export class DesktopApp {
       mouseUnavailable: this.mouseUnavailable,
       version: app.getVersion(),
       update: this.updates.downloaded,
+      tasks: { status: this.tasks.status, count: this.tasks.list().length },
     };
   }
 
@@ -808,6 +896,7 @@ export class DesktopApp {
       if (typeof patch?.showOctopus === "boolean") clean.showOctopus = patch.showOctopus;
       if (TRIGGERS.includes(patch?.trigger as Trigger)) clean.trigger = patch.trigger;
       if (typeof patch?.paused === "boolean") clean.paused = patch.paused;
+      if (typeof patch?.taskNotify === "boolean") clean.taskNotify = patch.taskNotify;
       if (typeof patch?.historyLimit === "number" && HISTORY_LIMITS.includes(patch.historyLimit)) {
         clean.historyLimit = patch.historyLimit;
       }
