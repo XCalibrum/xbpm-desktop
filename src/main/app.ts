@@ -47,7 +47,7 @@ import { BUBBLE, IDLE, clampPoint, defaultIdle, panelFromOctopus, panelNearCurso
 import { RunTracker } from "./runs";
 import { TaskWatcher, type TaskSource } from "./tasks";
 import { captureSelection } from "./selection";
-import { isOwnPage, isRunLink, normalizeServer } from "./server";
+import { isOwnPage, isRunLink, normalizeServer, serverCandidates } from "./server";
 import { SettingsStore, SystemVault, defaults } from "./store";
 import { Uia, type Selection } from "./uia";
 import { History } from "./history";
@@ -135,7 +135,14 @@ export class DesktopApp {
     this.watchFront();
     this.gestures = new GestureReader(this.store.get().trigger, { doubleClickMs: 500 });
     await this.applyTrigger();
-    if (app.isPackaged && installedWithSetup(app.getPath("exe"), app.getName())) this.updates.start();
+    const installed = app.isPackaged && installedWithSetup(app.getPath("exe"), app.getName());
+    if (installed) this.updates.start();
+    // an installed tray app starts with the system, otherwise the octopus is gone after the next restart
+    // (switched off in Settings, App tab)
+    if (installed && this.store.fresh) {
+      this.store.update({ autostart: true });
+      app.setLoginItemSettings({ openAtLogin: true });
+    }
     if (this.store.get().showOctopus) this.octo.showInactive();
     if (!this.store.get().server || !this.vault.load()) this.openSettings();
     else {
@@ -614,14 +621,14 @@ export class DesktopApp {
   }
 
   private async signIn(raw: string): Promise<Result<Account>> {
-    const server = normalizeServer(raw);
-    if (!server) return fail(new AppError("server"));
+    const typed = normalizeServer(raw);
+    if (!typed) return fail(new AppError("server"));
     this.signing?.abort();
     const signing = new AbortController();
     this.signing = signing;
     this.broadcast();
     try {
-      const meta = await discover(server);
+      const { server, meta } = await this.discoverAny(typed);
       if (this.store.get().server !== server) await this.signOut();
       const tokens = await login(meta, {
         openExternal: (url) => shell.openExternal(url),
@@ -645,6 +652,18 @@ export class DesktopApp {
       if (this.signing === signing) this.signing = null;
       this.broadcast();
     }
+  }
+
+  /** Server metadata for the typed address, or for its root when the address was copied from an XBPM page. */
+  private async discoverAny(typed: string): Promise<{ server: string; meta: Awaited<ReturnType<typeof discover>> }> {
+    const [server, root] = serverCandidates(typed);
+    try {
+      return { server: server as string, meta: await discover(server as string) };
+    } catch (err) {
+      // a page address answers with that page, not with XBPM metadata: only then the root is worth a try
+      if (!root || !(err instanceof AppError) || err.code !== "notXbpm") throw err;
+    }
+    return { server: root, meta: await discover(root) };
   }
 
   private async signOut(): Promise<void> {
@@ -919,6 +938,12 @@ export class DesktopApp {
 
     on(CH.bubbleClick, () => void this.onBubbleClick());
     on(CH.openPanel, () => void this.openFromOctopus());
+    on(CH.tryPanel, () => {
+      // from the settings window: nothing is copied from other apps, the person types or pastes a text
+      this.hideBubble();
+      this.source = null;
+      this.showPanel({ text: "", fromSelection: false }, "octopus");
+    });
     on(CH.closePanel, () => this.closePanel());
     on(CH.openSettings, () => {
       this.closePanel();

@@ -1,6 +1,7 @@
 # Windows: an installer for the current user (no administrator rights) and a portable ZIP.
 # macOS: DMG and ZIP (arm64 and Intel, not notarized). Linux: AppImage (x64).
 # Built only by GitHub Actions from public code, each release lists SHA-256 sums of its files.
+# File names carry no version, so .../releases/latest/download/<name> is a lasting download link (README).
 appId: com.calibrum.xbpm.desktop
 productName: XBPM Desktop
 copyright: Copyright © Calibrum
@@ -29,7 +30,7 @@ win:
     - target: zip
       arch: [x64]
   icon: resources/icon.ico
-  artifactName: XBPM-Desktop-${version}-windows-${arch}.${ext}
+  artifactName: XBPM-Desktop-windows-${arch}.${ext}
 mac:
   target:
     - target: dmg
@@ -40,24 +41,25 @@ mac:
   icon: resources/icon.png
   # not notarized: no Apple developer account, see README for the first start
   identity: null
-  artifactName: XBPM-Desktop-${version}-mac-${arch}.${ext}
+  artifactName: XBPM-Desktop-mac-${arch}.${ext}
 linux:
   target:
     - target: AppImage
       arch: [x64]
   category: Utility
   icon: resources/icon.png
-  artifactName: XBPM-Desktop-${version}-linux-${arch}.${ext}
+  artifactName: XBPM-Desktop-linux-${arch}.${ext}
 nsis:
   installerIcon: resources/icon.ico
   uninstallerIcon: resources/icon.ico
   oneClick: true
   perMachine: false
   allowElevation: false
-  createDesktopShortcut: false
+  # true: made on the first install only, a shortcut the person deleted does not come back with updates
+  createDesktopShortcut: true
   createStartMenuShortcut: true
   shortcutName: XBPM Desktop
-  artifactName: XBPM-Desktop-Setup-${version}.${ext}
+  artifactName: XBPM-Desktop-Setup.${ext}
   deleteAppDataOnUninstall: false
 publish:
   provider: github

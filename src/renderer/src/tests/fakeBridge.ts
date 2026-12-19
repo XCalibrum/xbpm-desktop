@@ -93,6 +93,7 @@ export function installBridge(state: AppState) {
     copy: vi.fn(async () => {}),
     pasteBack: vi.fn(async () => true),
     openPanel: vi.fn(),
+    tryPanel: vi.fn(),
     closePanel: vi.fn(),
     dragStart: vi.fn(),
     drag: vi.fn(),

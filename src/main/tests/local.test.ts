@@ -21,11 +21,19 @@ describe("settings", () => {
     writeFileSync(file, "{broken");
     const store = new SettingsStore(file, defaults("en"));
     expect(store.get().lang).toBe("en");
+    expect(store.fresh).toBe(false);
     store.used("a");
     store.used("b");
     store.used("a");
     expect(store.get().recent).toEqual(["a", "b"]);
     expect(JSON.parse(readFileSync(file, "utf8")).recent).toEqual(["a", "b"]);
+  });
+
+  it("knows the very first start", () => {
+    const file = join(dir(), "settings.json");
+    expect(new SettingsStore(file, defaults("pl")).fresh).toBe(true);
+    new SettingsStore(file, defaults("pl")).update({ autostart: true });
+    expect(new SettingsStore(file, defaults("pl")).fresh).toBe(false);
   });
 
   it("checks the calling mode, the pause and the excluded apps", () => {

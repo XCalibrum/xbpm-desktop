@@ -13,6 +13,7 @@ export const CH = {
   copy: "clip:copy",
   paste: "paste:back",
   openPanel: "panel:open",
+  tryPanel: "panel:try",
   closePanel: "panel:close",
   dragStart: "octo:drag-start",
   drag: "octo:drag",
@@ -47,6 +48,8 @@ export interface XbpmBridge {
   copy(text: string): Promise<void>;
   pasteBack(text: string): Promise<boolean>;
   openPanel(): void;
+  /** Opens the panel from the settings window, without reading any selection (first steps). */
+  tryPanel(): void;
   closePanel(): void;
   dragStart(): void;
   drag(dx: number, dy: number): void;

@@ -27,8 +27,9 @@ export function isTrustedUrl(raw: string): boolean {
 }
 
 /**
- * Address typed by the user, normalised (no trailing slash, query or fragment). Without a scheme https:// is
- * assumed, except for this computer. Returns null for an address tokens must not be sent to.
+ * Address typed by the user, normalised: no trailing slash, and the query and fragment of an address copied from
+ * the browser are dropped. Without a scheme https:// is assumed, except for this computer. Returns null for an
+ * address tokens must not be sent to.
  */
 export function normalizeServer(raw: string): string | null {
   let text = raw.trim();
@@ -43,9 +44,18 @@ export function normalizeServer(raw: string): string | null {
   } catch {
     return null;
   }
-  if (url.search || url.hash) return null;
   if (!isTrustedUrl(url.href)) return null;
   return `${url.origin}${url.pathname}`.replace(/\/+$/, "");
+}
+
+/**
+ * Addresses to try for a normalised server: the address itself and, when it has a path, the site root as well.
+ * People often paste the address of the page they have open (for example `https://xbpm.example.com/tasks/12`),
+ * while XBPM usually lives at the root.
+ */
+export function serverCandidates(server: string): string[] {
+  const root = new URL(server).origin;
+  return root === server ? [server] : [server, root];
 }
 
 /** Link to a run opened in the browser: only a trusted address on the XBPM the person signed in to. */

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { AppError } from "../errors";
 import { apiBase, authorizeUrl, discover, login, type Metadata } from "../oauth";
 import { challengeFor, createVerifier } from "../pkce";
-import { isLocalHost, isOwnPage, isRunLink, isTrustedUrl, normalizeServer } from "../server";
+import { isLocalHost, isOwnPage, isRunLink, isTrustedUrl, normalizeServer, serverCandidates } from "../server";
 
 const META: Metadata = {
   issuer: "https://xbpm.example.com",
@@ -22,9 +22,16 @@ describe("server address", () => {
     expect(normalizeServer("http://192.168.1.20:8100/xbpm/")).toBe("http://192.168.1.20:8100/xbpm");
     expect(normalizeServer("http://xbpm.example.com")).toBeNull();
     expect(normalizeServer("https://user:pw@xbpm.example.com")).toBeNull();
-    expect(normalizeServer("https://xbpm.example.com/?x=1")).toBeNull();
+    expect(normalizeServer("https://xbpm.example.com/?x=1")).toBe("https://xbpm.example.com");
+    expect(normalizeServer("https://xbpm.example.com/tasks/12#top")).toBe("https://xbpm.example.com/tasks/12");
     expect(normalizeServer("ftp://xbpm")).toBeNull();
     expect(normalizeServer("   ")).toBeNull();
+  });
+
+  it("tries the site root after an address copied from a page", () => {
+    expect(serverCandidates("https://xbpm.example.com")).toEqual(["https://xbpm.example.com"]);
+    expect(serverCandidates("https://xbpm.example.com/tasks/12")).toEqual(["https://xbpm.example.com/tasks/12", "https://xbpm.example.com"]);
+    expect(serverCandidates("http://localhost:5180/processes")).toEqual(["http://localhost:5180/processes", "http://localhost:5180"]);
   });
 
   it("knows local hosts", () => {

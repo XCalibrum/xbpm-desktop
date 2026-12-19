@@ -21,6 +21,7 @@ const bridge: XbpmBridge = {
   copy: (text) => ipcRenderer.invoke(CH.copy, text),
   pasteBack: (text) => ipcRenderer.invoke(CH.paste, text),
   openPanel: () => ipcRenderer.send(CH.openPanel),
+  tryPanel: () => ipcRenderer.send(CH.tryPanel),
   closePanel: () => ipcRenderer.send(CH.closePanel),
   dragStart: () => ipcRenderer.send(CH.dragStart),
   drag: (dx, dy) => ipcRenderer.send(CH.drag, dx, dy),

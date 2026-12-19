@@ -4,7 +4,7 @@
 $ErrorActionPreference = 'Stop'
 $repo = 'XCalibrum/xbpm-desktop'
 $release = Invoke-RestMethod "https://api.github.com/repos/$repo/releases/latest"
-$setup = $release.assets | Where-Object { $_.name -like 'XBPM-Desktop-Setup-*.exe' } | Select-Object -First 1
+$setup = $release.assets | Where-Object { $_.name -like 'XBPM-Desktop-Setup*.exe' } | Select-Object -First 1
 $sums = $release.assets | Where-Object { $_.name -eq 'SHA256SUMS.txt' } | Select-Object -First 1
 if (-not $setup -or -not $sums) { throw "Release $($release.tag_name) has no setup file or SHA256SUMS.txt." }
 

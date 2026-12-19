@@ -191,6 +191,7 @@ describe("settings window", () => {
     const fake = installBridge(makeState({ account: null, settings: { ...makeState().settings, server: "" } }));
     fake.bridge.signIn.mockResolvedValueOnce({ ok: false, error: { code: "server" } });
     render(<App view="settings" />);
+    expect(await screen.findByText("Witaj! Połącz ośmiornicę z XBPM.")).toBeInTheDocument();
     const box = await screen.findByLabelText("Adres XBPM");
     await userEvent.type(box, "http://xbpm.example.com");
     await userEvent.click(screen.getByRole("button", { name: "Zaloguj" }));
@@ -230,6 +231,10 @@ describe("settings window", () => {
     const fake = installBridge(makeState());
     render(<App view="settings" />);
     expect(await screen.findByText(/Zalogowano jako Anna Nowak/)).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("kliknij małą ośmiornicę przy kursorze albo naciśnij Ctrl + Alt + Space");
+    await userEvent.click(screen.getByRole("button", { name: "Wypróbuj teraz" }));
+    expect(fake.bridge.tryPanel).toHaveBeenCalled();
+    expect(fake.bridge.openPanel).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Wyloguj" }));
     expect(fake.bridge.signOut).toHaveBeenCalled();
     await openTab("Aplikacja");

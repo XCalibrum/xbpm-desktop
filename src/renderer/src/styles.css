@@ -233,7 +233,7 @@ body[data-view="settings"] { background: #f1f6fa; color: #10283a; overflow: hidd
 .settings input[type="url"], .settings select { width: 100%; padding: 7px 9px; border: 1px solid #b9cfdc; border-radius: 8px; background: #fff; }
 .settings .field > label, .settings .field .label, .settings .field small, .settings .muted { color: #4a6476; }
 .settings button:not(.link):not(.chip-remove) { border-color: #b9cfdc !important; background: #fff !important; }
-.settings button.primary { background: linear-gradient(135deg, #14a094, #0f7a71) !important; border-color: #0f7a71 !important; color: #fff; align-self: flex-start; }
+.settings button.primary:not(.link):not(.chip-remove) { background: linear-gradient(135deg, #14a094, #0f7a71) !important; border-color: #0f7a71 !important; color: #fff; align-self: flex-start; }
 .settings .error { color: #b3261e; }
 .settings .note { color: #8a5a00; }
 .check { display: flex; align-items: center; gap: 8px; }
@@ -258,7 +258,7 @@ body[data-view="settings"] { background: #f1f6fa; color: #10283a; overflow: hidd
 .settings input[type="url"], .settings select { width: 100%; padding: 7px 9px; border: 1px solid #b9cfdc; border-radius: 8px; background: #fff; }
 .settings .field > label, .settings .field .label, .settings .field small, .settings .muted { color: #4a6476; }
 .settings button:not(.link):not(.chip-remove) { border-color: #b9cfdc !important; background: #fff !important; }
-.settings button.primary { background: #0f7a71 !important; border-color: #0f7a71 !important; color: #fff; align-self: flex-start; }
+.settings button.primary:not(.link):not(.chip-remove) { background: #0f7a71 !important; border-color: #0f7a71 !important; color: #fff; align-self: flex-start; }
 .settings .error { color: #b3261e; }
 .settings .note { color: #8a5a00; }
 .check { display: flex; align-items: center; gap: 8px; }
@@ -291,7 +291,7 @@ body[data-view="bubble"] { background: transparent; overflow: hidden; user-selec
   .settings input[type="url"], .settings select { background: rgb(0 0 0 / 0.25); border-color: var(--sea-line); }
   .settings .field > label, .settings .field .label, .settings .field small, .settings .muted { color: var(--foam-muted); }
   .settings button:not(.link):not(.chip-remove) { border-color: var(--sea-line) !important; background: rgb(255 255 255 / 0.06) !important; }
-  .settings button.primary { background: linear-gradient(135deg, #3fd6c8, var(--accent)) !important; border-color: var(--accent) !important; color: var(--accent-ink); }
+  .settings button.primary:not(.link):not(.chip-remove) { background: linear-gradient(135deg, #3fd6c8, var(--accent)) !important; border-color: var(--accent) !important; color: var(--accent-ink); }
   .settings .error { color: var(--danger); }
   .settings .note { color: #f5c451; }
   .keys { background: rgb(0 0 0 / 0.25); border-color: var(--sea-line); }
@@ -381,3 +381,11 @@ body[data-view="bubble"] { background: transparent; overflow: hidden; user-selec
 .entry { display: flex; flex-direction: column; gap: 8px; min-height: 0; flex: 1; overflow-y: auto; }
 .entry h3 { margin: 0; font-size: 12px; font-weight: 600; color: var(--foam-muted); }
 .entry .result { max-height: none; }
+
+/* first start: what to do, and after signing in: how to begin */
+.settings form { display: flex; flex-direction: column; gap: 12px; }
+.settings .welcome, .settings .ready { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 10px; }
+.settings .welcome { background: #e8f4fb; border: 1px solid #b9dcef; }
+.settings .ready { margin-top: 14px; background: #e6f7f4; border: 1px solid #9fdcd3; }
+.settings .welcome strong, .settings .ready strong { font-size: 15px; }
+.settings .ready .primary { margin-top: 4px; }

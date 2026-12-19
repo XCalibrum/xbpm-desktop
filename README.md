@@ -46,7 +46,44 @@ koffi (no PowerShell, no scripts, no extra native modules).
 
 ## Install
 
-Quick install (checks the download against the SHA-256 sums of the release):
+### Windows
+
+1. [Download XBPM Desktop for Windows](https://github.com/XCalibrum/xbpm-desktop/releases/latest/download/XBPM-Desktop-Setup.exe) and open the file.
+2. The file is not code signed yet, so Windows may say it protected your PC. Click **More info**, then
+   **Run anyway**.
+3. The app installs in a few seconds, for you only and without administrator rights. It puts a shortcut on the
+   desktop, starts with Windows and updates itself.
+
+### macOS
+
+1. Download for [Apple silicon (M1 and newer)](https://github.com/XCalibrum/xbpm-desktop/releases/latest/download/XBPM-Desktop-mac-arm64.dmg) or
+   [Intel](https://github.com/XCalibrum/xbpm-desktop/releases/latest/download/XBPM-Desktop-mac-x64.dmg), open the file and drag XBPM Desktop to Applications.
+2. The app is not notarized yet, so macOS blocks the first start. Open **System Settings**, **Privacy & Security**,
+   click **Open Anyway** next to XBPM Desktop and confirm. (Or use the quick install below, which does it for you.)
+
+### Linux
+
+[Download the AppImage](https://github.com/XCalibrum/xbpm-desktop/releases/latest/download/XBPM-Desktop-linux-x86_64.AppImage), make it executable (`chmod +x`) and run it. It
+needs FUSE 2.
+
+macOS and Linux builds are a preview: reading the selection in other apps, the mouse gestures and the
+automatic updates are implemented for Windows only. On other systems update by installing the newer release.
+
+### Connect to XBPM
+
+1. On the first start the app opens its settings. Type the address you open XBPM at in the browser (you can paste
+   it straight from the address bar) and click **Sign in**.
+2. The browser shows the XBPM sign in and asks you to allow the app. Click **Allow** and go back to the app: it
+   says **All set**.
+3. Select text in any app and click the small octopus next to the pointer, or press `Ctrl+Alt+Space`.
+
+The app lists only processes made available for it. An XBPM administrator does this once: **Settings**,
+**System**, **External apps**, switch on **Enable the API for apps** and **Desktop octopus**. Then in a process,
+under **Available in apps**, switch on **Desktop octopus** and publish the process.
+
+### Quick install from a terminal
+
+Checks the download against the SHA-256 sums of the release:
 
 ```powershell
 # Windows (PowerShell)
@@ -58,20 +95,9 @@ irm https://raw.githubusercontent.com/XCalibrum/xbpm-desktop/main/scripts/instal
 curl -fsSL https://raw.githubusercontent.com/XCalibrum/xbpm-desktop/main/scripts/install/install.sh | sh
 ```
 
-Or download from [Releases](https://github.com/XCalibrum/xbpm-desktop/releases):
-
-- Windows: `XBPM-Desktop-Setup-<version>.exe` installs for the current user only, without administrator rights,
-  into `%LOCALAPPDATA%\Programs\xbpm-desktop`. It updates itself from the releases of this repository
-  (downloads in the background, installs when the app quits). `XBPM-Desktop-<version>-windows-x64.zip` is the
-  portable version: unpack anywhere and run `XBPM Desktop.exe`. It does not update itself.
-- macOS: `XBPM-Desktop-<version>-mac-arm64.dmg` (Apple silicon) or `-mac-x64.dmg` (Intel). The app is not
-  notarized: on the first start use right click > Open, or run `xattr -cr "/Applications/XBPM Desktop.app"`.
-- Linux: `XBPM-Desktop-<version>-linux-x86_64.AppImage` (`chmod +x` and run; needs FUSE 2).
-
-macOS and Linux builds are a preview: reading the selection in other apps, the mouse gestures and the
-automatic updates are implemented for Windows only. On other systems update by installing the newer release.
-
-The files are not code signed yet, so Windows SmartScreen may warn on the first start ("More info", "Run anyway").
+All files are on the [Releases](https://github.com/XCalibrum/xbpm-desktop/releases) page. Besides the setup there
+is `XBPM-Desktop-windows-x64.zip`, a portable version: unpack anywhere and run `XBPM Desktop.exe`. It does not
+update itself.
 
 ### For IT departments
 
@@ -149,16 +175,29 @@ listę można zmienić) ośmiornica nie reaguje na mysz. Zaznaczenie aplikacja c
 bez schowka. `Ctrl+C` wysyła dopiero po wywołaniu ośmiornicy i tylko wtedy, gdy aplikacja nie podaje zaznaczenia.
 Hak myszy działa w osobnym wątku, haka klawiatury nie ma.
 
-Szybka instalacja: Windows `irm https://raw.githubusercontent.com/XCalibrum/xbpm-desktop/main/scripts/install/install.ps1 | iex`,
-macOS i Linux `curl -fsSL https://raw.githubusercontent.com/XCalibrum/xbpm-desktop/main/scripts/install/install.sh | sh`
-(pobranie jest sprawdzane sumą SHA-256 wydania). Wersje na macOS i Linuksa to na razie podgląd: czytanie
-zaznaczenia, gesty myszy i autoaktualizacja działają tylko w Windows. Nowe wydanie: `npm run release -- patch`.
+Instalacja w Windows: [pobierz instalator](https://github.com/XCalibrum/xbpm-desktop/releases/latest/download/XBPM-Desktop-Setup.exe) i otwórz plik. Plik nie jest jeszcze
+podpisany, więc Windows może ostrzec („System Windows ochronił Twój komputer”): kliknij **Więcej informacji**, potem
+**Uruchom mimo to**. Instalacja trwa kilka sekund, tylko dla Ciebie i bez uprawnień administratora. Aplikacja dodaje
+skrót na pulpicie, uruchamia się razem z Windows i sama się aktualizuje.
 
-Instalacja ręczna: z [wydań](https://github.com/XCalibrum/xbpm-desktop/releases) pobierz instalator
-(`XBPM-Desktop-Setup-<wersja>.exe`, tylko dla bieżącego użytkownika, bez uprawnień administratora, sam się
-aktualizuje) albo wersję przenośną ZIP (bez aktualizacji). Pliki nie są jeszcze podpisane, więc SmartScreen może
-ostrzec przy pierwszym uruchomieniu („Więcej informacji”, „Uruchom mimo to”). Dział IT sprawdzi plik po sumie
+macOS: [Apple silicon](https://github.com/XCalibrum/xbpm-desktop/releases/latest/download/XBPM-Desktop-mac-arm64.dmg) albo [Intel](https://github.com/XCalibrum/xbpm-desktop/releases/latest/download/XBPM-Desktop-mac-x64.dmg), przeciągnij
+aplikację do Programów, a przy pierwszym uruchomieniu otwórz **Ustawienia systemowe**, **Prywatność i ochrona** i
+kliknij **Otwórz mimo to**. Linux: [AppImage](https://github.com/XCalibrum/xbpm-desktop/releases/latest/download/XBPM-Desktop-linux-x86_64.AppImage) (`chmod +x`, wymaga FUSE 2).
+Wersje na macOS i Linuksa to na razie podgląd: czytanie zaznaczenia, gesty myszy i autoaktualizacja działają tylko
+w Windows.
+
+Połączenie z XBPM: przy pierwszym uruchomieniu aplikacja otwiera ustawienia. Wpisz adres, pod którym otwierasz XBPM
+w przeglądarce (można go wkleić prosto z paska adresu), kliknij **Zaloguj** i w przeglądarce **Zezwól**. Aplikacja
+pokaże „Gotowe”. Proces trafia do ośmiornicy, gdy administrator XBPM włączy w **Ustawienia**, **System**,
+**Aplikacje zewnętrzne** przełączniki **Włącz API dla aplikacji** i **Ośmiornica na pulpicie**, a w procesie, w sekcji
+**Dostępny w aplikacjach**, włączy **Ośmiornica na pulpicie** i opublikuje proces.
+
+Szybka instalacja z terminala: Windows `irm https://raw.githubusercontent.com/XCalibrum/xbpm-desktop/main/scripts/install/install.ps1 | iex`,
+macOS i Linux `curl -fsSL https://raw.githubusercontent.com/XCalibrum/xbpm-desktop/main/scripts/install/install.sh | sh`
+(pobranie jest sprawdzane sumą SHA-256 wydania). Wersja przenośna ZIP (bez aktualizacji) jest na stronie
+[wydań](https://github.com/XCalibrum/xbpm-desktop/releases). Dział IT sprawdzi plik po sumie
 z `SHA256SUMS.txt` albo przez `gh attestation verify`, a dopuści go po ścieżce
 `%LOCALAPPDATA%\Programs\xbpm-desktop\XBPM Desktop.exe` lub skrócie (szczegóły w części angielskiej).
+Nowe wydanie: `npm run release -- patch`.
 
 Aplikacja rozmawia tylko z Twoim serwerem XBPM, bez telemetrii.

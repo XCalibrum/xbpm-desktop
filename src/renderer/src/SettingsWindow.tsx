@@ -25,18 +25,31 @@ function Account({ state }: { state: AppState }) {
     <section aria-labelledby="s-account">
       <h2 id="s-account">{t("settings.account")}</h2>
       {signedIn ? (
-        <div className="row">
-          <p>
-            {t("settings.signedInAs", { name: state.account?.display_name || state.account?.username || "" })}
-            <br />
-            <span className="muted">{state.settings.server}</span>
-          </p>
-          <button type="button" onClick={() => void bridge().signOut()}>
-            {t("settings.signOut")}
-          </button>
-        </div>
+        <>
+          <div className="row">
+            <p>
+              {t("settings.signedInAs", { name: state.account?.display_name || state.account?.username || "" })}
+              <br />
+              <span className="muted">{state.settings.server}</span>
+            </p>
+            <button type="button" onClick={() => void bridge().signOut()}>
+              {t("settings.signOut")}
+            </button>
+          </div>
+          <div className="ready" role="status">
+            <strong>{t("settings.ready")}</strong>
+            <p>{t(`settings.ready.${state.settings.trigger}`, { shortcut: shortcutLabel(state.settings.shortcut, bridge().platform) })}</p>
+            <button type="button" className="primary" onClick={() => bridge().tryPanel()}>
+              {t("settings.try")}
+            </button>
+          </div>
+        </>
       ) : (
         <form onSubmit={(e) => void signIn(e)} noValidate>
+          <div className="welcome">
+            <strong>{t("settings.welcome")}</strong>
+            <p>{t("settings.welcomeHelp")}</p>
+          </div>
           <div className="field">
             <label htmlFor="server">{t("settings.server")}</label>
             <input

@@ -65,17 +65,22 @@ export function writeAtomic(file: string, data: string | Buffer): void {
 
 export class SettingsStore {
   private value: Settings;
+  /** True on the very first start: there was no settings file yet. */
+  readonly fresh: boolean;
 
   constructor(
     private readonly file: string,
     fallback: Settings,
   ) {
     let raw: unknown = null;
+    let found = true;
     try {
       raw = JSON.parse(readFileSync(file, "utf8"));
-    } catch {
+    } catch (err) {
       // first start or damaged file
+      found = (err as NodeJS.ErrnoException).code !== "ENOENT";
     }
+    this.fresh = !found;
     this.value = sanitize(raw, fallback);
   }
 
