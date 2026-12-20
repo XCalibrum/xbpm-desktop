@@ -390,10 +390,6 @@ body[data-view="bubble"] { background: transparent; overflow: hidden; user-selec
 .settings .welcome strong, .settings .ready strong { font-size: 15px; }
 .settings .ready .primary { margin-top: 4px; }
 
-/* --- Updates tab: small (i) next to "Install from file" --- */
-.withInfo { display: inline-flex; align-items: center; gap: 8px; }
-.settings button.info:not(.link):not(.chip-remove) { width: 22px; height: 22px; padding: 0; border-radius: 50%; border-color: #0f7a71 !important; color: #0f7a71; font: italic 700 13px Georgia, serif; line-height: 1; cursor: help; }
-
 /* panel: the header moves the window, the corner grip resizes it */
 .panel { position: relative; }
 .panel header { cursor: move; touch-action: none; }
@@ -411,6 +407,13 @@ body[data-view="bubble"] { background: transparent; overflow: hidden; user-selec
   opacity: 0.7;
 }
 .panel .grip:hover { opacity: 1; }
+
+/* --- Updates tab --- */
+.upd { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; padding-top: 12px; }
+.upd + .upd { border-top: 1px solid #d5e2ea; }
+.upd-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.upd-row > button:not(.info) { min-width: 190px; }
+.settings button.info:not(.link):not(.chip-remove) { width: 24px; height: 24px; min-width: 0; padding: 0; border-radius: 50%; border-color: #0f7a71 !important; color: #0f7a71; font: italic 700 14px Georgia, serif; line-height: 1; cursor: help; }
 
 /* --- settings window: own title bar (no icon, no caption); the strip drags the window, the buttons are Windows' overlay --- */
 .titlebar { position: fixed; top: 0; left: 0; right: 0; height: 34px; -webkit-app-region: drag; z-index: 5; }

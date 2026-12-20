@@ -877,6 +877,7 @@ export class DesktopApp {
       mouseUnavailable: this.mouseUnavailable,
       version: app.getVersion(),
       update: this.updates.downloaded,
+      selfUpdate: this.updates.enabled,
       tasks: { status: this.tasks.status, count: this.tasks.list().length },
     };
   }

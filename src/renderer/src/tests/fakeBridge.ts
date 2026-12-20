@@ -52,6 +52,7 @@ export function makeState(patch: Partial<AppState> = {}): AppState {
     mouseUnavailable: false,
     version: "0.1.0",
     update: null,
+    selfUpdate: true,
     tasks: { status: "ok", count: 0 },
     ...patch,
   };

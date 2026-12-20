@@ -376,26 +376,32 @@ function UpdateOptions({ state }: { state: AppState }) {
       <p>
         <strong>{t("settings.updateCurrent", { version: state.version })}</strong>
       </p>
-      {state.update ? (
-        <div className="row">
-          <p className="note">{t("settings.update", { version: state.update })}</p>
-          <button type="button" onClick={() => void bridge().installUpdate()}>
-            {t("settings.updateNow")}
-          </button>
+      <div className="upd">
+        <div className="upd-row">
+          {state.update ? (
+            <>
+              <button type="button" className="primary" onClick={() => void bridge().installUpdate()}>
+                {t("settings.updateNow")}
+              </button>
+              <span className="note">{t("settings.update", { version: state.update })}</span>
+            </>
+          ) : !state.selfUpdate ? (
+            <p className="muted">{t("settings.updateManual", { version: state.version })}</p>
+          ) : (
+            <>
+              <button type="button" className="primary" onClick={() => void check()} disabled={checking}>
+                {t("settings.updateCheck")}
+              </button>
+              <span className="muted" role="status">
+                {checking ? t("settings.updateChecking") : message}
+              </span>
+            </>
+          )}
         </div>
-      ) : (
-        <div className="row">
-          <p className="muted" role="status">
-            {checking ? t("settings.updateChecking") : message}
-          </p>
-          <button type="button" onClick={() => void check()} disabled={checking}>
-            {t("settings.updateCheck")}
-          </button>
-        </div>
-      )}
-      <p className="muted">{t("settings.updateOr")}</p>
-      <div className="row">
-        <span className="withInfo">
+      </div>
+      <div className="upd">
+        {state.selfUpdate && <p className="muted">{t("settings.updateOr")}</p>}
+        <div className="upd-row">
           <button type="button" onClick={() => void bridge().installUpdateFile().then(setFileError)}>
             {t("settings.updateFile")}
           </button>
@@ -409,14 +415,14 @@ function UpdateOptions({ state }: { state: AppState }) {
           >
             i
           </button>
-        </span>
+        </div>
+        {showInfo && <p className="muted">{t("settings.updateFileHint")}</p>}
+        {fileError && (
+          <p className="error" role="alert">
+            {fileError}
+          </p>
+        )}
       </div>
-      {showInfo && <p className="muted">{t("settings.updateFileHint")}</p>}
-      {fileError && (
-        <p className="error" role="alert">
-          {fileError}
-        </p>
-      )}
     </section>
   );
 }

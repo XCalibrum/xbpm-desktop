@@ -169,6 +169,8 @@ export interface AppState {
   version: string;
   /** A newer version downloaded and waiting to be installed, null when there is none. */
   update: string | null;
+  /** True when this installation can update itself from GitHub (installed with the setup file, not portable or dev). */
+  selfUpdate: boolean;
   /** Open tasks waiting for the person in XBPM. */
   tasks: { status: TasksStatus; count: number };
 }

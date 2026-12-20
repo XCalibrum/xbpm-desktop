@@ -90,6 +90,11 @@ export class Updates {
     return this.ready;
   }
 
+  /** True once the background checks run, that is for an installed app only. */
+  get enabled(): boolean {
+    return this.timer !== null;
+  }
+
   start(): void {
     const { autoUpdater } = updater;
     autoUpdater.logger = null;
