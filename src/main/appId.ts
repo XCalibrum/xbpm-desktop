@@ -1,9 +1,27 @@
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { app } from "electron";
 
-/** The Windows AppUserModelID: groups the task bar button and names the app on notifications. Dev runs get their own. */
-export function appId(): string {
-  return app.isPackaged ? "com.calibrum.xbpm.desktop" : "com.calibrum.xbpm.desktop.dev";
+let devId: string | null = null;
+
+/**
+ * The Windows AppUserModelID: groups the task bar button and names the app on notifications.
+ * Windows keeps the first icon it saw for an id, even across Explorer restarts. A dev run has no installer shortcut
+ * to correct it, so its id carries a hash of the icon: a new icon gets a new id and shows up right away.
+ */
+export function appId(iconFile?: string): string {
+  if (app.isPackaged) return "com.calibrum.xbpm.desktop";
+  if (!devId) {
+    let tag = "0";
+    try {
+      if (iconFile) tag = createHash("sha1").update(readFileSync(iconFile)).digest("hex").slice(0, 8);
+    } catch {
+      // no icon: the plain dev id
+    }
+    devId = `com.calibrum.xbpm.desktop.dev.${tag}`;
+  }
+  return devId;
 }
 
 /**

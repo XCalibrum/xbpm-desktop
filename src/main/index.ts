@@ -25,8 +25,8 @@ if (!app.requestSingleInstanceLock()) {
 
   void app.whenReady().then(async () => {
     const resources = app.isPackaged ? join(process.resourcesPath, "resources") : join(__dirname, "../../resources");
+    app.setAppUserModelId(appId(join(resources, "icon.ico")));
     registerDevAppId("XBPM (dev)", join(resources, "icon.png"));
-    app.setAppUserModelId(appId());
     session.defaultSession.setPermissionRequestHandler((_wc, _permission, done) => done(false));
     desktop = new DesktopApp(process.env.ELECTRON_RENDERER_URL, resources);
     await desktop.start();
