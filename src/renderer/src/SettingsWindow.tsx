@@ -339,7 +339,6 @@ function TaskOptions({ state }: { state: AppState }) {
 
 function AppOptions({ state }: { state: AppState }) {
   const t = useT(state.settings.lang);
-  const [updateError, setUpdateError] = useState<string | null>(null);
   const s = state.settings;
   return (
     <section aria-labelledby="s-app">
@@ -352,12 +351,31 @@ function AppOptions({ state }: { state: AppState }) {
         <input type="checkbox" checked={s.showOctopus} onChange={(e) => void bridge().saveSettings({ showOctopus: e.target.checked })} />
         {t("settings.showOctopus")}
       </label>
-      <div className="row">
-        <button type="button" onClick={() => void bridge().installUpdateFile().then(setUpdateError)}>
-          {t("settings.updateFile")}
-        </button>
-        <p className="note">{updateError ?? t("settings.updateFileHint")}</p>
-      </div>
+    </section>
+  );
+}
+
+/** Own tab: the current version, "Update" (asks GitHub) and the offline way, install from a downloaded file. */
+function UpdateOptions({ state }: { state: AppState }) {
+  const t = useT(state.settings.lang);
+  const [checking, setChecking] = useState(false);
+  const [result, setResult] = useState<"latest" | "unsupported" | "error" | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [showInfo, setShowInfo] = useState(false);
+  const check = async () => {
+    setChecking(true);
+    setResult(null);
+    const r = await bridge().checkUpdate();
+    setChecking(false);
+    if (r !== "ready") setResult(r);
+  };
+  const message = result === "latest" ? t("settings.updateLatest") : result === "unsupported" ? t("settings.updateUnsupported") : result === "error" ? t("settings.updateCheckFailed") : null;
+  return (
+    <section aria-labelledby="s-update">
+      <h2 id="s-update">{t("settings.updates")}</h2>
+      <p>
+        <strong>{t("settings.updateCurrent", { version: state.version })}</strong>
+      </p>
       {state.update ? (
         <div className="row">
           <p className="note">{t("settings.update", { version: state.update })}</p>
@@ -365,7 +383,40 @@ function AppOptions({ state }: { state: AppState }) {
             {t("settings.updateNow")}
           </button>
         </div>
-      ) : null}
+      ) : (
+        <div className="row">
+          <p className="muted" role="status">
+            {checking ? t("settings.updateChecking") : message}
+          </p>
+          <button type="button" onClick={() => void check()} disabled={checking}>
+            {t("settings.updateCheck")}
+          </button>
+        </div>
+      )}
+      <p className="muted">{t("settings.updateOr")}</p>
+      <div className="row">
+        <span className="withInfo">
+          <button type="button" onClick={() => void bridge().installUpdateFile().then(setFileError)}>
+            {t("settings.updateFile")}
+          </button>
+          <button
+            type="button"
+            className="info"
+            aria-label={t("settings.updateInfo")}
+            aria-expanded={showInfo}
+            title={t("settings.updateFileHint")}
+            onClick={() => setShowInfo(!showInfo)}
+          >
+            i
+          </button>
+        </span>
+      </div>
+      {showInfo && <p className="muted">{t("settings.updateFileHint")}</p>}
+      {fileError && (
+        <p className="error" role="alert">
+          {fileError}
+        </p>
+      )}
     </section>
   );
 }
@@ -413,12 +464,13 @@ function HistorySettings({ state }: { state: AppState }) {
   );
 }
 
-type Tab = "account" | "calling" | "app";
+type Tab = "account" | "calling" | "app" | "update";
 
 const ICONS: Record<Tab, string> = {
   account: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0",
   calling: "M5 4l14 7-6 2-2 6L5 4Z",
   app: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7-3l2-1-1-3-2 .3-1.3-1.6.3-2-3-1-1 1.8h-2L9.9 2.7l-3 1 .3 2L5.9 7.3 3.9 7l-1 3 2 1v2l-2 1 1 3 2-.3 1.3 1.6-.3 2 3 1 1-1.8h2l1 1.8 3-1-.3-2 1.3-1.6 2 .3 1-3-2-1v-2Z",
+  update: "M12 4v10m0 0-4-4m4 4 4-4M5 19h14",
 };
 
 export function SettingsWindow({ state }: { state: AppState }) {
@@ -428,6 +480,7 @@ export function SettingsWindow({ state }: { state: AppState }) {
     ["account", t("settings.account")],
     ["calling", t("settings.calling")],
     ["app", t("settings.app")],
+    ["update", t("settings.updates")],
   ];
   const move = (e: KeyboardEvent<HTMLButtonElement>) => {
     const step = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 0;
@@ -483,6 +536,7 @@ export function SettingsWindow({ state }: { state: AppState }) {
             <HistorySettings state={state} />
           </>
         )}
+        {tab === "update" && <UpdateOptions state={state} />}
       </main>
     </div>
   );

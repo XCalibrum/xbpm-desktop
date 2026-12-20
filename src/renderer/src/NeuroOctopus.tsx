@@ -160,6 +160,11 @@ export function NeuroOctopus({ mood, className, electrify = false, rgb }: { mood
       canvas.width = Math.max(1, Math.round(w * dpr));
       canvas.height = Math.max(1, Math.round(h * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      // resizing wipes the canvas; with reduced motion there is no running loop to paint it again
+      if (calm) {
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(draw);
+      }
     };
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resize);
     observer?.observe(canvas);

@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
@@ -289,8 +290,12 @@ describe("updates", () => {
     const fake = installBridge(makeState());
     render(<App view="settings" />);
     expect(await screen.findByText("Wersja 0.1.0")).toBeInTheDocument();
-    await openTab("Aplikacja");
+    await openTab("Aktualizacje");
+    expect(screen.getByText("Twoja wersja: 0.1.0")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Zainstaluj teraz" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Aktualizuj" }));
+    expect(fake.bridge.checkUpdate).toHaveBeenCalled();
+    expect(await screen.findByText("Masz najnowszą wersję.")).toBeInTheDocument();
     act(() => fake.push({ update: "0.2.0" }));
     expect(screen.getByText(/Pobrano wersję 0.2.0/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Zainstaluj teraz" }));
@@ -310,7 +315,9 @@ describe("small octopus next to a selection", () => {
     const fake = installBridge(makeState());
     vi.mocked(fake.bridge.installUpdateFile).mockResolvedValueOnce("Suma nie pasuje");
     render(<App view="settings" />);
-    await openTab("Aplikacja");
+    await openTab("Aktualizacje");
+    await userEvent.click(screen.getByRole("button", { name: "Informacja o instalacji z pliku" }));
+    expect(screen.getByText(/Aktualizacja bez internetu/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Zainstaluj z pliku…" }));
     expect(fake.bridge.installUpdateFile).toHaveBeenCalled();
     expect(await screen.findByText("Suma nie pasuje")).toBeInTheDocument();

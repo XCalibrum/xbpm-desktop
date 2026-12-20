@@ -106,6 +106,25 @@ export class Updates {
     this.timer = setInterval(check, CHECK_EVERY_MS);
   }
 
+  /**
+   * Asks GitHub right now. "ready": a new version is downloaded (install it with installNow); "latest": nothing new;
+   * "unsupported": the portable build or a dev run, which cannot update itself; "error": no network or no release.
+   */
+  async checkNow(): Promise<"ready" | "latest" | "unsupported" | "error"> {
+    if (!this.timer) return "unsupported";
+    try {
+      const result = await updater.autoUpdater.checkForUpdates();
+      if (!result) return "unsupported";
+      if (result.isUpdateAvailable) {
+        await result.downloadPromise;
+        return this.ready ? "ready" : "error";
+      }
+      return this.ready ? "ready" : "latest";
+    } catch {
+      return "error";
+    }
+  }
+
   installNow(): void {
     if (this.ready) updater.autoUpdater.quitAndInstall(true, true);
   }

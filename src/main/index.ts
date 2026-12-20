@@ -23,7 +23,8 @@ if (!app.requestSingleInstanceLock()) {
   app.on("before-quit", () => desktop?.shutdown());
 
   void app.whenReady().then(async () => {
-    app.setAppUserModelId("com.calibrum.xbpm.desktop");
+    // dev runs get their own id so Windows does not group them under the installed app or electron.exe
+    app.setAppUserModelId(app.isPackaged ? "com.calibrum.xbpm.desktop" : "com.calibrum.xbpm.desktop.dev");
     session.defaultSession.setPermissionRequestHandler((_wc, _permission, done) => done(false));
     const resources = app.isPackaged ? join(process.resourcesPath, "resources") : join(__dirname, "../../resources");
     desktop = new DesktopApp(process.env.ELECTRON_RENDERER_URL, resources);

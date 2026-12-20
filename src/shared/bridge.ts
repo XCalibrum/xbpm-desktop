@@ -18,6 +18,7 @@ export const CH = {
   dragStart: "octo:drag-start",
   drag: "octo:drag",
   dragEnd: "octo:drag-end",
+  resize: "octo:resize",
   openSettings: "settings:open",
   saveSettings: "settings:save",
   setShortcut: "shortcut:set",
@@ -28,6 +29,7 @@ export const CH = {
   bubbleClick: "bubble:click",
   installUpdate: "update:install",
   installUpdateFile: "update:install-file",
+  checkUpdate: "update:check",
   history: "history:list",
   historyRemove: "history:remove",
   historyClear: "history:clear",
@@ -55,6 +57,8 @@ export interface XbpmBridge {
   dragStart(): void;
   drag(dx: number, dy: number): void;
   dragEnd(): void;
+  /** Resizes the open panel by the pointer distance since `dragStart` (the panel has no native frame). */
+  resize(dw: number, dh: number): void;
   openSettings(): void;
   saveSettings(patch: SettingsPatch): Promise<Result<AppState>>;
   setShortcut(accelerator: string): Promise<Result<AppState>>;
@@ -68,6 +72,7 @@ export interface XbpmBridge {
   installUpdate(): Promise<void>;
   /** Offline update: asks for a downloaded setup file, checks its SHA-256 when a .sha256 file lies next to it, installs and restarts. Resolves with an error text, null when cancelled or started. */
   installUpdateFile(): Promise<string | null>;
+  checkUpdate(): Promise<"ready" | "latest" | "unsupported" | "error">;
   /** Finished and running runs kept on disk, newest first. */
   history(): Promise<HistoryEntry[]>;
   historyRemove(id: string): Promise<void>;

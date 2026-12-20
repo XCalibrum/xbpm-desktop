@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent } from "react";
 import { label as shortcutLabel } from "@shared/accelerator";
 import { TERMINAL, type AppState, type BridgeError, type ChannelProcess, type HistoryEntry, type ProcessField, type TrackedRun } from "@shared/types";
 import { Icon, IconButton } from "./Icons";
@@ -363,11 +363,39 @@ export function Panel({ state, opening }: { state: AppState; opening: Opening })
     void run(process, values);
   };
 
+  // the panel is a frameless window: the header moves it, the corner grip resizes it
+  const gesture = useRef<{ x: number; y: number; kind: "move" | "resize"; started: boolean } | null>(null);
+  const begin = (kind: "move" | "resize") => (e: PointerEvent<HTMLElement>) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    gesture.current = { x: e.screenX, y: e.screenY, kind, started: false };
+  };
+  const moveDown = begin("move");
+  const resizeDown = begin("resize");
+  const gestureMove = (e: PointerEvent<HTMLElement>) => {
+    const g = gesture.current;
+    if (!g) return;
+    const dx = e.screenX - g.x;
+    const dy = e.screenY - g.y;
+    if (!g.started) {
+      if (Math.hypot(dx, dy) < 3) return;
+      g.started = true;
+      bridge().dragStart();
+    }
+    if (g.kind === "move") bridge().drag(dx, dy);
+    else bridge().resize(dx, dy);
+  };
+  const gestureUp = () => {
+    const g = gesture.current;
+    gesture.current = null;
+    if (g?.started) bridge().dragEnd();
+  };
+
   const shown = view.kind === "run" ? state.runs.find((r) => r.id === view.runId) : undefined;
 
   return (
     <div className="panel" role="dialog" aria-label={t("app.name")}>
-      <header>
+      <header onPointerDown={moveDown} onPointerMove={gestureMove} onPointerUp={gestureUp} onPointerCancel={gestureUp}>
         <NeuroOctopus mood={busy ? "busy" : "idle"} className="mini" />
         <strong>{t("app.name")}</strong>
         <button type="button" className="icon" aria-label={t("panel.history")} title={t("panel.history")} onClick={() => setView(view.kind === "history" ? { kind: "list" } : { kind: "history" })}>
@@ -503,6 +531,7 @@ export function Panel({ state, opening }: { state: AppState; opening: Opening })
           )}
         </>
       )}
+      <div className="grip" aria-hidden="true" onPointerDown={resizeDown} onPointerMove={gestureMove} onPointerUp={gestureUp} onPointerCancel={gestureUp} />
     </div>
   );
 }

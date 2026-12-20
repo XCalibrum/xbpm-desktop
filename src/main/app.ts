@@ -44,7 +44,7 @@ import { GestureReader, bubbleGone, type Gesture, type MouseEvt } from "./gestur
 import { createKeyboard, loadUser32, type Keyboard, type WindowHandle } from "./keyboard";
 import { MouseHook } from "./mouse";
 import { discover, login } from "./oauth";
-import { BUBBLE, IDLE, clampPoint, defaultIdle, panelFromOctopus, panelNearCursor, type Point, type Rect } from "./placement";
+import { BUBBLE, IDLE, PANEL_MIN, clampPoint, defaultIdle, panelFromOctopus, panelNearCursor, type Point, type Rect } from "./placement";
 import { RunTracker } from "./runs";
 import { TaskWatcher, type TaskSource } from "./tasks";
 import { captureSelection } from "./selection";
@@ -91,6 +91,7 @@ export class DesktopApp {
   /** Shown notifications stay referenced: a garbage-collected one makes Windows start a new process on click. */
   private toasts = new Set<Notification>();
   private drag: Point | null = null;
+  private dragSize: { width: number; height: number } | null = null;
   private octo!: BrowserWindow;
   private settingsWin: BrowserWindow | null = null;
   private tray: Tray | null = null;
@@ -192,7 +193,9 @@ export class DesktopApp {
   }
 
   private icon() {
-    return nativeImage.createFromPath(join(this.resources, process.platform === "win32" ? "icon.ico" : "icon.png"));
+    const ico = nativeImage.createFromPath(join(this.resources, process.platform === "win32" ? "icon.ico" : "icon.png"));
+    // fall back to the PNG when the .ico cannot be decoded (the taskbar would show the Electron logo)
+    return ico.isEmpty() ? nativeImage.createFromPath(join(this.resources, "icon.png")) : ico;
   }
 
   private idlePoint(): Point {
@@ -255,6 +258,7 @@ export class DesktopApp {
       webPreferences: this.webPreferences(),
     });
     win.setMenu(null);
+    win.setIcon(this.icon());
     win.once("ready-to-show", () => win.show());
     win.on("closed", () => {
       this.settingsWin = null;
@@ -936,6 +940,7 @@ export class DesktopApp {
     handle(CH.cancelSignIn, () => this.signing?.abort());
     handle(CH.signOut, () => this.signOut());
     handle(CH.installUpdate, () => this.updates.installNow());
+    handle(CH.checkUpdate, () => this.updates.checkNow());
     handle(CH.installUpdateFile, async () => {
       const picked = await dialog.showOpenDialog({ properties: ["openFile"], filters: [{ name: "XBPM Desktop", extensions: setupExtensions(process.platform) }] });
       const file = picked.filePaths[0];
@@ -964,6 +969,14 @@ export class DesktopApp {
     on(CH.dragStart, () => {
       const b = this.octo.getBounds();
       this.drag = { x: b.x, y: b.y };
+      this.dragSize = { width: b.width, height: b.height };
+    });
+    on(CH.resize, (dw: number, dh: number) => {
+      if (this.mode !== "panel" || !this.drag || !this.dragSize || !Number.isFinite(dw) || !Number.isFinite(dh)) return;
+      const work = screen.getDisplayMatching(this.octo.getBounds()).workArea;
+      const width = Math.min(Math.max(PANEL_MIN.width, Math.round(this.dragSize.width + dw)), work.width);
+      const height = Math.min(Math.max(PANEL_MIN.height, Math.round(this.dragSize.height + dh)), work.height);
+      this.octo.setBounds({ x: this.drag.x, y: this.drag.y, width, height });
     });
     on(CH.drag, (dx: number, dy: number) => {
       if (!this.drag || !Number.isFinite(dx) || !Number.isFinite(dy)) return;
@@ -972,6 +985,7 @@ export class DesktopApp {
     on(CH.dragEnd, () => {
       if (!this.drag) return;
       this.drag = null;
+      this.dragSize = null;
       if (this.mode === "idle") {
         const b = this.octo.getBounds();
         const p = clampPoint(b, IDLE, screen.getDisplayMatching(b).workArea);

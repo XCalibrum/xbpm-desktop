@@ -12,6 +12,8 @@ export interface Rect extends Point, Size {}
 
 export const IDLE: Size = { width: 190, height: 160 };
 export const PANEL: Size = { width: 400, height: 560 };
+/** Smallest size the person can resize the panel to. */
+export const PANEL_MIN: Size = { width: 320, height: 360 };
 /** The small octopus next to a selection (placed like the panel, with `panelNearCursor`). */
 export const BUBBLE: Size = { width: 104, height: 90 };
 const MARGIN = 16;
