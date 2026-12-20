@@ -153,7 +153,7 @@ export class DesktopApp {
     // (switched off in Settings, App tab)
     if (installed && this.store.fresh) {
       this.store.update({ autostart: true });
-      app.setLoginItemSettings({ openAtLogin: true });
+      this.setAutostart(true);
     }
     if (this.store.get().showOctopus) this.octo.showInactive();
     if (!this.store.get().server || !this.vault.load()) this.openSettings();
@@ -590,12 +590,18 @@ export class DesktopApp {
     return ok(this.state());
   }
 
+  // in dev the exe is electron.exe, which without the app path opens its default "run a command" screen
+  private setAutostart(openAtLogin: boolean): void {
+    if (app.isPackaged) app.setLoginItemSettings({ openAtLogin });
+    else app.setLoginItemSettings({ openAtLogin, path: process.execPath, args: [app.getAppPath()] });
+  }
+
   private saveSettings(patch: SettingsPatch): Result<AppState> {
     const before = this.store.get();
     const next = this.store.update(patch);
     if (next.lang !== before.lang) this.updateTray();
     if (patch.autostart !== undefined && patch.autostart !== before.autostart) {
-      app.setLoginItemSettings({ openAtLogin: next.autostart });
+      this.setAutostart(next.autostart);
     }
     if (patch.showOctopus !== undefined) {
       if (next.showOctopus) this.octo.showInactive();
