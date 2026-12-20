@@ -521,3 +521,14 @@ button.danger { border-color: var(--danger) !important; color: var(--danger); }
   .task-form input:not([type="checkbox"]):not([type="radio"]), .task-form select, .task-form textarea { background: #fff; }
   .task-form .readonly { background: rgb(16 40 58 / 0.05); }
 }
+
+/* --- calm messages in the tasks window --- */
+.callout { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--sea-line); background: rgb(255 255 255 / 0.06); line-height: 1.4; }
+.callout .ico { width: 20px; height: 20px; flex: none; }
+.callout.success { border-color: rgb(54 197 184 / 0.6); background: rgb(54 197 184 / 0.16); font-weight: 600; animation: rise 0.25s ease-out; }
+.callout.success .ico { color: var(--accent); stroke-width: 2.4; }
+@media (prefers-color-scheme: light) {
+  .callout { background: rgb(16 40 58 / 0.05); }
+  .callout.success { background: #e3f7f3; border-color: #7fd3c8; }
+  .callout.success .ico { color: #0f7a71; }
+}

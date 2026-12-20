@@ -109,13 +109,14 @@ function TaskView({ id, state, t, onBack, onDone }: { id: string; state: AppStat
         </div>
       )}
       {sent && (
-        <p className="note" role="status">
-          {t("tasks.sent")}
-        </p>
+        <div className="callout success" role="status">
+          <Icon name="check" />
+          <span>{t("tasks.sent")}</span>
+        </div>
       )}
-      {!open && !sent && <p className="note">{t("tasks.closed")}</p>}
-      {open && !task.inline && <p className="note">{t("tasks.notInline")}</p>}
-      {open && task.inline && !task.can_decide && <p className="note">{t("tasks.noRights")}</p>}
+      {!open && !sent && <div className="callout info">{t("tasks.closed")}</div>}
+      {open && !task.inline && <div className="callout info">{t("tasks.notInline")}</div>}
+      {open && task.inline && !task.can_decide && <div className="callout info">{t("tasks.noRights")}</div>}
       {canAct && (
         <div className="decision">
           <label className="field">
