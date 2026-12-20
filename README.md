@@ -182,6 +182,15 @@ wynik: skopiuj go albo wklej w miejsce zaznaczenia.
    zadań czeka. Aplikacja pyta XBPM o Twoje otwarte zadania co minutę (i zaraz po wybudzeniu komputera), więc działa
    tak samo przy połączeniu wprost i przez most. Wyłączysz to w Ustawieniach, zakładka Konto.
 
+Zadania i pliki włącza administrator XBPM (Ustawienia, System, Aplikacje zewnętrzne, Pulpit, domyślnie wyłączone),
+potem trzeba zalogować się w aplikacji ponownie, bo to nowa zgoda. **Zadania w aplikacji**: w panelu jest przycisk
+Zadania z licznikiem, a powiadomienie otwiera zadanie w aplikacji. Treść jest ładną stroną (nagłówki, tabele, linki,
+zdjęcia). Akceptację i dane do sprawdzenia zatwierdzasz albo odrzucasz (odrzucenie wymaga uwag), na pytanie agenta
+odpowiadasz, a zadania z formularzem otwierasz w XBPM. Treść jest traktowana jak niezaufana: HTML jest czyszczony,
+zdjęcia pobiera i sprawdza proces główny, linki otwierają się w przeglądarce. **Pliki i obrazy w poleceniu**: wklej
+(`Ctrl+V`) zrzut ekranu, obraz albo pliki skopiowane w Eksploratorze do pola tekstu w panelu. Każdy plik idzie do
+XBPM od razu (do 10 plików po 10 MB) i trafia do agenta w jego katalogu roboczym.
+
 Sposób wywołania wybierasz w Ustawieniach (skrót działa zawsze): „Po zaznaczeniu” (mała ośmiornica przy
 kursorze po zaznaczeniu myszą, domyślnie), „Ctrl + prawy przycisk” albo „Tylko skrót klawiszowy”. Reagowanie na
 mysz wstrzymasz z menu ikony w zasobniku, a w wykluczonych aplikacjach (menedżery haseł, terminale, pulpit zdalny,
