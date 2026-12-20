@@ -21,13 +21,20 @@ import {
 } from "electron";
 import { label } from "@shared/accelerator";
 import { isExcluded } from "@shared/apps";
-import { CH, type SettingsPatch } from "@shared/bridge";
+import { CH, type SettingsPatch, type UploadRequest } from "@shared/bridge";
 import { isLang, matchLang, systemLang, translate, type TextKey } from "@shared/i18n";
 import {
   HISTORY_LIMITS,
+  MAX_ATTACHMENT_BYTES,
+  NO_FEATURES,
   TRIGGERS,
   type Account,
   type AppState,
+  type AssetResult,
+  type AttachmentRef,
+  type Features,
+  type TaskDecision,
+  type TaskDetail,
   type Capture,
   type Editable,
   type ChannelProcess,
@@ -39,6 +46,7 @@ import {
   type Trigger,
 } from "@shared/types";
 import { appId } from "./appId";
+import { MAX_ASSET_BYTES, isImageType, planAsset, toDataUri } from "./assets";
 import { XbpmClient } from "./client";
 import { electronClip } from "./clip";
 import { AppError, toBridge } from "./errors";
@@ -104,6 +112,10 @@ export class DesktopApp {
   private dragSize: { width: number; height: number } | null = null;
   private octo!: BrowserWindow;
   private settingsWin: BrowserWindow | null = null;
+  private tasksWin: BrowserWindow | null = null;
+  /** The task the tasks window should show when it asks (it may still be loading). */
+  private pendingTask: string | null = null;
+  private featuresAt = 0;
   private tray: Tray | null = null;
   private quitting = false;
   private readonly mouse = new MouseHook();
@@ -286,6 +298,51 @@ export class DesktopApp {
     });
     this.load(win, "settings");
     this.settingsWin = win;
+  }
+
+  /** What the administrator turned on for this app. Nothing until XBPM says so. */
+  private features(): Features {
+    return this.account?.features ?? NO_FEATURES;
+  }
+
+  /** The window with the tasks of the person: a list, a task with its content and the buttons to decide. */
+  openTasks(id?: string): void {
+    if (!this.features().tasks) {
+      if (id) return;
+      return this.openTaskList(this.tasks.list()[0]?.url ?? "");
+    }
+    this.pendingTask = id ?? null;
+    const existing = this.tasksWin;
+    if (existing && !existing.isDestroyed()) {
+      if (existing.isMinimized()) existing.restore();
+      existing.show();
+      existing.focus();
+      if (id) existing.webContents.send(CH.showTaskEvent, id);
+      return;
+    }
+    this.closePanel();
+    const win = new BrowserWindow({
+      width: 900,
+      height: 720,
+      minWidth: 520,
+      minHeight: 420,
+      show: false,
+      autoHideMenuBar: true,
+      title: `${this.t("app.name")}: ${this.t("tasks.title")}`,
+      icon: this.icon(),
+      webPreferences: this.webPreferences(),
+    });
+    win.setMenu(null);
+    if (process.platform === "win32") win.setAppDetails({ appId: appId(), appIconPath: this.icon(), appIconIndex: 0 });
+    win.once("ready-to-show", () => win.show());
+    win.on("closed", () => {
+      this.tasksWin = null;
+    });
+    // links in a task never navigate this window
+    win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    win.webContents.on("will-navigate", (e) => e.preventDefault());
+    this.load(win, "tasks");
+    this.tasksWin = win;
   }
 
   private setMode(mode: OctoMode, bounds: Rect): void {
@@ -537,7 +594,7 @@ export class DesktopApp {
       Menu.buildFromTemplate([
         { label: this.t("tray.open"), click: () => this.showPanel(null, "octopus") },
         ...(waiting.length
-          ? [{ label: this.t("tray.tasks", { count: waiting.length }), click: () => this.openTaskList(waiting[0]?.url ?? "") }]
+          ? [{ label: this.t("tray.tasks", { count: waiting.length }), click: () => this.openTasks() }]
           : []),
         ...(this.tasks.status === "consent" ? [{ label: this.t("tray.tasksConsent"), click: () => this.openSettings() }] : []),
         {
@@ -640,6 +697,21 @@ export class DesktopApp {
     this.broadcast();
   }
 
+  /** The administrator may turn tasks and files on or off any time: ask again every few minutes (and when asked to). */
+  private async refreshFeatures(client: XbpmClient, force = false): Promise<void> {
+    if (!force && Date.now() - this.featuresAt < 5 * 60_000) return;
+    this.featuresAt = Date.now();
+    try {
+      const account = await client.me();
+      const before = JSON.stringify(this.account?.features ?? null);
+      this.account = account;
+      if (JSON.stringify(account.features ?? null) !== before) this.broadcast();
+    } catch (err) {
+      if (err instanceof AppError && err.code === "signedOut") throw err;
+      // a network hiccup keeps what we know
+    }
+  }
+
   /** While the language is on automatic, the app speaks the language of the signed in account. */
   private followAccountLang(): void {
     const settings = this.store.get();
@@ -670,6 +742,7 @@ export class DesktopApp {
       this.clientFor = server;
       this.client.accept(tokens);
       this.account = await this.client.me();
+      this.featuresAt = Date.now();
       this.followAccountLang();
       this.processes = [];
       this.watchTasks();
@@ -713,6 +786,7 @@ export class DesktopApp {
   private async listProcesses(): Promise<Result<ChannelProcess[]>> {
     try {
       const client = await this.ensureClient();
+      await this.refreshFeatures(client);
       this.processes = await client.processes();
       const recent = this.store.get().recent;
       const rank = (id: string) => {
@@ -733,7 +807,7 @@ export class DesktopApp {
       const client = await this.ensureClient();
       const process = this.processes.find((p) => p.id === req.processId);
       if (!process) throw new AppError("http", { status: "404" });
-      const brief = await client.start({ process_id: process.id, text: req.text, values: req.values });
+      const brief = await client.start({ process_id: process.id, text: req.text, values: req.values, ...(req.files?.length ? { files: req.files } : {}) });
       this.store.used(process.id);
       const run = this.tracker.add(brief, process, req.canPaste && Boolean(this.source));
       this.keep(run, req.text);
@@ -795,7 +869,9 @@ export class DesktopApp {
   /** The client, or null when nobody is signed in (polling stops). Other errors are retried on the next tick. */
   private async taskSource(): Promise<TaskSource | null> {
     try {
-      return await this.ensureClient();
+      const client = await this.ensureClient();
+      await this.refreshFeatures(client);
+      return client;
     } catch (err) {
       if (err instanceof AppError && err.code === "signedOut") return null;
       throw err;
@@ -814,11 +890,14 @@ export class DesktopApp {
     if (!fresh.length) return;
     if (first || fresh.length > 3) {
       const key = first ? "notify.tasksWaiting" : "notify.tasksNew";
-      this.toast(this.t(key, { count: fresh.length }), "", () => this.openTaskList(fresh[0]?.url ?? ""));
+      this.toast(this.t(key, { count: fresh.length }), "", () => this.openTasks());
       return;
     }
     for (const task of fresh) {
-      this.toast(this.t("notify.task", { title: task.title }), task.process_name, () => this.openLink(task.url));
+      // in the app when the administrator turned tasks on, otherwise in XBPM in the browser
+      this.toast(this.t("notify.task", { title: task.title }), task.process_name, () =>
+        this.features().tasks ? this.openTasks(task.id) : this.openLink(task.url),
+      );
     }
   }
 
@@ -849,6 +928,88 @@ export class DesktopApp {
       this.openLink(url.href);
     } catch {
       // not an address
+    }
+  }
+
+  private async listTasks(): Promise<Result<OpenTask[]>> {
+    try {
+      const client = await this.ensureClient();
+      const items = await client.tasks();
+      this.tasks.pollNow();
+      return ok(items);
+    } catch (err) {
+      return fail(err);
+    }
+  }
+
+  private async getTask(id: string): Promise<Result<TaskDetail>> {
+    try {
+      const client = await this.ensureClient();
+      await this.refreshFeatures(client, true);
+      if (!this.features().tasks) throw new AppError("tasksOff");
+      return ok(await client.task(id));
+    } catch (err) {
+      return fail(err);
+    }
+  }
+
+  private async decideTask(id: string, decision: TaskDecision): Promise<Result<null>> {
+    try {
+      const client = await this.ensureClient();
+      await client.decide(id, decision);
+      this.tasks.pollNow();
+      return ok(null);
+    } catch (err) {
+      return fail(err);
+    }
+  }
+
+  /** A link inside a task, clicked by the person: only web and mail addresses leave the app. */
+  private openTaskLink(raw: string): void {
+    try {
+      const url = new URL(raw);
+      if (["https:", "http:", "mailto:"].includes(url.protocol) && !url.username && !url.password) void shell.openExternal(url.href);
+    } catch {
+      // not an address
+    }
+  }
+
+  /** An image of a task, fetched here (the page cannot reach the network) and handed over as a data address. */
+  private async asset(src: string): Promise<AssetResult> {
+    try {
+      const client = await this.ensureClient();
+      const origin = new URL(client.meta.authorization_endpoint).origin;
+      const plan = planAsset(src, origin);
+      if (!plan) return { ok: false };
+      if (plan.kind === "inline") return { ok: true, src: plan.src };
+      let type: string;
+      let bytes: Uint8Array;
+      if (plan.kind === "xbpm") {
+        ({ type, bytes } = await client.asset(plan.path));
+      } else {
+        const res = await fetch(plan.url, { signal: AbortSignal.timeout(15_000), headers: { Accept: "image/*" } });
+        if (!res.ok) return { ok: false };
+        type = (res.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
+        bytes = new Uint8Array(await res.arrayBuffer());
+      }
+      if (!isImageType(type) || bytes.length === 0 || bytes.length > MAX_ASSET_BYTES) return { ok: false };
+      return { ok: true, src: toDataUri(type, bytes) };
+    } catch {
+      return { ok: false };
+    }
+  }
+
+  private async upload(file: UploadRequest): Promise<Result<AttachmentRef>> {
+    try {
+      const name = typeof file?.name === "string" ? file.name.slice(0, 200) : "";
+      const data = file?.data instanceof Uint8Array ? file.data : null;
+      if (!name || !data || data.length === 0) throw new AppError("fileEmpty");
+      if (data.length > MAX_ATTACHMENT_BYTES) throw new AppError("fileTooBig", { max: String(MAX_ATTACHMENT_BYTES / 1024 / 1024) });
+      const client = await this.ensureClient();
+      if (!this.features().files) throw new AppError("filesOff");
+      return ok(await client.upload({ name, type: typeof file.type === "string" ? file.type.slice(0, 100) : "", data }));
+    } catch (err) {
+      return fail(err);
     }
   }
 
@@ -884,7 +1045,8 @@ export class DesktopApp {
       version: app.getVersion(),
       update: this.updates.downloaded,
       selfUpdate: this.updates.enabled,
-      tasks: { status: this.tasks.status, count: this.tasks.list().length },
+      tasks: { status: this.tasks.status, count: this.tasks.list().length, stamp: this.tasks.list().map((t) => t.id).join(",") },
+      features: this.features(),
     };
   }
 
@@ -954,6 +1116,22 @@ export class DesktopApp {
       if (Array.isArray(patch?.excluded)) clean.excluded = patch.excluded.slice(0, 100).map((x) => str(x, 300));
       return this.saveSettings(clean);
     });
+    handle(CH.tasksList, () => this.listTasks());
+    handle(CH.taskGet, (id: string) => this.getTask(str(id, 64)));
+    handle(CH.taskDecide, (id: string, d: TaskDecision) =>
+      this.decideTask(str(id, 64), {
+        text: str(d?.text),
+        ...(d?.decision === "approve" || d?.decision === "reject" ? { decision: d.decision } : {}),
+      }),
+    );
+    handle(CH.taskTarget, () => {
+      const id = this.pendingTask;
+      this.pendingTask = null;
+      return id;
+    });
+    handle(CH.openLink, (url: string) => this.openTaskLink(str(url, 2000)));
+    handle(CH.asset, (src: string) => this.asset(str(src, 8_000_000)));
+    handle(CH.upload, (file: UploadRequest) => this.upload(file));
     handle(CH.history, () => this.history.list());
     handle(CH.historyRemove, (id: string) => this.history.remove(str(id, 64)));
     handle(CH.historyClear, () => this.history.clear());
@@ -987,6 +1165,7 @@ export class DesktopApp {
       this.source = null;
       this.showPanel({ text: "", fromSelection: false }, "octopus");
     });
+    on(CH.taskOpen, (id?: string) => this.openTasks(typeof id === "string" ? id.slice(0, 64) : undefined));
     on(CH.closePanel, () => this.closePanel());
     on(CH.openSettings, () => {
       this.closePanel();

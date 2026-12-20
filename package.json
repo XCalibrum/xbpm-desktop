@@ -27,8 +27,10 @@
     "release": "node scripts/release.mjs"
   },
   "dependencies": {
+    "dompurify": "3.2.6",
     "electron-updater": "6.8.11",
-    "koffi": "3.5.1"
+    "koffi": "3.5.1",
+    "marked": "15.0.12"
   },
   "devDependencies": {
     "@eslint/js": "9.15.0",

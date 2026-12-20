@@ -15,6 +15,8 @@ export const CLIENT_ID = "xbpm-desktop";
 export const SCOPES = "processes.read runs.start runs.read";
 /** Asked for only when the server offers it (an older XBPM refuses an unknown scope). */
 export const TASKS_SCOPE = "tasks.read";
+/** Approving and rejecting tasks, attaching files to a prompt: asked for together with `tasks.read`, when XBPM knows them. */
+export const EXTRA_SCOPES = ["tasks.decide", "files.write"] as const;
 export const LOGIN_TIMEOUT_MS = 5 * 60_000;
 const TOKEN_PATH = "/api/ext/oauth/token";
 
@@ -75,7 +77,9 @@ export async function discover(server: string, fetchFn: FetchFn = fetch): Promis
 
 /** Scopes the app asks for: tasks too when this XBPM knows them. */
 export function scopesFor(meta: Metadata): string {
-  return meta.scopes_supported?.includes(TASKS_SCOPE) ? `${SCOPES} ${TASKS_SCOPE}` : SCOPES;
+  const known = meta.scopes_supported ?? [];
+  const wanted = [TASKS_SCOPE, ...EXTRA_SCOPES].filter((s) => known.includes(s));
+  return [SCOPES, ...wanted].join(" ");
 }
 
 /** Address of the XBPM API: the token endpoint without its path (through the bridge it is the public address). */

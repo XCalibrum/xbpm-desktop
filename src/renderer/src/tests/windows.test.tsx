@@ -206,7 +206,7 @@ describe("settings window", () => {
   });
 
   it("turns task notifications off and asks to sign in again without the consent", async () => {
-    const fake = installBridge(makeState({ tasks: { status: "consent", count: 0 } }));
+    const fake = installBridge(makeState({ tasks: { status: "consent", count: 0, stamp: "" } }));
     render(<App view="settings" />);
     const box = await screen.findByLabelText("Powiadamiaj o nowych zadaniach w XBPM");
     expect(box).toBeChecked();

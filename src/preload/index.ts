@@ -41,6 +41,15 @@ const bridge: XbpmBridge = {
   history: () => ipcRenderer.invoke(CH.history),
   historyRemove: (id) => ipcRenderer.invoke(CH.historyRemove, id),
   historyClear: () => ipcRenderer.invoke(CH.historyClear),
+  openTasks: (id) => ipcRenderer.send(CH.taskOpen, id),
+  onShowTask: (cb) => listen(CH.showTaskEvent, cb),
+  takeTaskTarget: () => ipcRenderer.invoke(CH.taskTarget),
+  listTasks: () => ipcRenderer.invoke(CH.tasksList),
+  getTask: (id) => ipcRenderer.invoke(CH.taskGet, id),
+  decideTask: (id, decision) => ipcRenderer.invoke(CH.taskDecide, id, decision),
+  openLink: (url) => ipcRenderer.invoke(CH.openLink, url),
+  asset: (src) => ipcRenderer.invoke(CH.asset, src),
+  upload: (file) => ipcRenderer.invoke(CH.upload, file),
 };
 
 contextBridge.exposeInMainWorld("xbpm", bridge);

@@ -1,6 +1,7 @@
 import { vi } from "vitest";
 import type { XbpmBridge } from "@shared/bridge";
-import type { Account, AppState, Capture, ChannelProcess, HistoryEntry, Result, StartRequest, TrackedRun } from "@shared/types";
+import type { Account, AppState, AssetResult, AttachmentRef, Capture, ChannelProcess, HistoryEntry, OpenTask, Result, StartRequest, TaskDecision, TaskDetail, TrackedRun } from "@shared/types";
+import type { UploadRequest } from "@shared/bridge";
 import { DEFAULT_SHORTCUT } from "@shared/accelerator";
 
 export const PROCESSES: ChannelProcess[] = [
@@ -53,7 +54,8 @@ export function makeState(patch: Partial<AppState> = {}): AppState {
     version: "0.1.0",
     update: null,
     selfUpdate: true,
-    tasks: { status: "ok", count: 0 },
+    tasks: { status: "ok", count: 0, stamp: "" },
+    features: { tasks: false, files: false },
     ...patch,
   };
 }
@@ -81,6 +83,7 @@ export function installBridge(state: AppState) {
   const stateListeners = new Set<(s: AppState) => void>();
   const captureListeners = new Set<(c: Capture) => void>();
   const runListeners = new Set<(id: string) => void>();
+  const taskListeners = new Set<(id: string) => void>();
   const bridge = {
     platform: "win32",
     getState: vi.fn(async () => current),
@@ -114,6 +117,15 @@ export function installBridge(state: AppState) {
     history: vi.fn(async (): Promise<HistoryEntry[]> => []),
     historyRemove: vi.fn(async (_id: string) => {}),
     historyClear: vi.fn(async () => {}),
+    openTasks: vi.fn((_id?: string) => {}),
+    onShowTask: (cb: (id: string) => void) => (taskListeners.add(cb), () => taskListeners.delete(cb)),
+    takeTaskTarget: vi.fn(async (): Promise<string | null> => null),
+    listTasks: vi.fn(async (): Promise<Result<OpenTask[]>> => ({ ok: true, value: [] })),
+    getTask: vi.fn(async (_id: string): Promise<Result<TaskDetail>> => ({ ok: false, error: { code: "http", params: { status: "404" } } })),
+    decideTask: vi.fn(async (_id: string, _d: TaskDecision): Promise<Result<null>> => ({ ok: true, value: null })),
+    openLink: vi.fn(async (_url: string) => {}),
+    asset: vi.fn(async (_src: string): Promise<AssetResult> => ({ ok: false })),
+    upload: vi.fn(async (f: UploadRequest): Promise<Result<AttachmentRef>> => ({ ok: true, value: { id: "f1", name: f.name, content_type: f.type, size: f.data.length } })),
   } satisfies XbpmBridge;
   window.xbpm = bridge;
   return {

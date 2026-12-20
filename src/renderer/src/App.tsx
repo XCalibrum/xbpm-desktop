@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { BubbleWindow } from "./BubbleWindow";
 import { OctopusWindow } from "./OctopusWindow";
 import { SettingsWindow } from "./SettingsWindow";
+import { TasksWindow } from "./TasksWindow";
 import { useAppState, useT } from "./bridge";
 
 /** One page, three windows: `#octopus` (transparent, always on top), `#bubble` (next to a selection), `#settings`. */
@@ -12,10 +13,11 @@ export function App({ view }: { view: string }) {
     document.documentElement.lang = state?.settings.lang ?? "pl";
     document.body.dataset.view = view;
     // the page title is the window title (taskbar, Alt+Tab, screen readers)
-    document.title = view === "settings" ? `${t("app.name")}: ${t("settings.title")}` : t("app.name");
+    document.title = view === "settings" ? `${t("app.name")}: ${t("settings.title")}` : view === "tasks" ? `${t("app.name")}: ${t("tasks.title")}` : t("app.name");
   }, [state?.settings.lang, view, t]);
   if (!state) return null;
   if (view === "settings") return <SettingsWindow state={state} />;
+  if (view === "tasks") return <TasksWindow state={state} />;
   if (view === "bubble") return <BubbleWindow state={state} />;
   return <OctopusWindow state={state} />;
 }

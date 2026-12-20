@@ -21,6 +21,20 @@ result back: copy it, or paste it over the selection.
    The app asks XBPM for your open tasks once a minute (and right after the computer wakes up), so it works the
    same when XBPM is reached directly and through the bridge. Turn it off in Settings, Account tab.
 
+### Tasks and files (turned on by the XBPM administrator)
+
+In XBPM, Settings, System, External apps, Desktop, the administrator can turn on two things (both off by default).
+After turning them on, sign in to the app again, because they need new consent.
+
+- **Tasks in the app.** The octopus panel gets a Tasks button with a count, and a notification opens the task in the
+  app. A task is shown as a formatted page (headings, tables, links, pictures). Approvals and data to check are
+  approved or rejected (a reason is required when rejecting), a question of an agent is answered. Tasks with a form
+  to fill in open in XBPM. Content is untrusted: HTML is cleaned, pictures are fetched and checked by the main
+  process (raster images only, https outside the local network, up to 5 MB), links open in the browser.
+- **Files and images in the prompt.** Paste (`Ctrl+V`) a screenshot, an image or files copied in the file manager
+  into the text field of the panel. Each is uploaded at once (up to 10 files of 10 MB) and goes to the agent with the
+  run, in its working directory (the agent reads them when it has the file reading skill).
+
 The app talks only to your XBPM server, through the public API `/api/ext/v1`. No telemetry.
 
 ### Ways to call it

@@ -1,4 +1,4 @@
-import type { Account, ChannelProcess, OpenTask, RunBrief, RunDetail } from "@shared/types";
+import type { Account, AttachmentRef, ChannelProcess, OpenTask, RunBrief, RunDetail, TaskDecision, TaskDetail } from "@shared/types";
 import { AppError, serverMessage } from "./errors";
 import { apiBase, refresh, revoke, type FetchFn, type Metadata, type Tokens } from "./oauth";
 
@@ -12,6 +12,15 @@ export interface StartBody {
   process_id: string;
   text: string;
   values: Record<string, unknown>;
+  /** Ids of files uploaded with `upload`. */
+  files?: string[];
+}
+
+/** A file read from the computer, on its way to XBPM. */
+export interface UploadFile {
+  name: string;
+  type: string;
+  data: Uint8Array;
 }
 
 /** Renew the access token this long before it expires. */
@@ -73,29 +82,34 @@ export class XbpmClient {
     this.vault.save(null);
   }
 
-  private async send(method: string, path: string, body: unknown, token: string): Promise<Response> {
+  private async send(method: string, path: string, body: unknown, token: string, form?: FormData): Promise<Response> {
     try {
       return await this.fetchFn(`${this.base}${path}`, {
         method,
         headers: {
           Authorization: `Bearer ${token}`,
-          Accept: "application/json",
-          ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+          Accept: form || path.startsWith("/files/") ? "*/*" : "application/json",
+          // a form sets its own Content-Type with the boundary
+          ...(body === undefined || form ? {} : { "Content-Type": "application/json" }),
         },
-        body: body === undefined ? undefined : JSON.stringify(body),
-        signal: AbortSignal.timeout(30_000),
+        body: form ?? (body === undefined ? undefined : JSON.stringify(body)),
+        signal: AbortSignal.timeout(form ? 120_000 : 30_000),
       });
     } catch {
       throw new AppError("network", { server: new URL(this.base).host });
     }
   }
 
-  async request<T>(method: string, path: string, body?: unknown): Promise<T> {
-    let res = await this.send(method, path, body, await this.token());
+  async request<T>(method: string, path: string, body?: unknown, form?: FormData): Promise<T> {
+    return (await this.exec(method, path, body, form)).json() as Promise<T>;
+  }
+
+  private async exec(method: string, path: string, body?: unknown, form?: FormData): Promise<Response> {
+    let res = await this.send(method, path, body, await this.token(), form);
     if (res.status === 401) {
       // the access token was refused (consent taken back, password changed): one renewal decides
       this.access = null;
-      res = await this.send(method, path, body, await this.renew());
+      res = await this.send(method, path, body, await this.renew(), form);
       if (res.status === 401) {
         this.forget();
         throw new AppError("signedOut");
@@ -108,7 +122,7 @@ export class XbpmClient {
       if (err?.message) throw new AppError("server.message", { message: err.message });
       throw new AppError("http", { status: String(res.status) });
     }
-    return (await res.json()) as T;
+    return res;
   }
 
   me(): Promise<Account> {
@@ -130,6 +144,29 @@ export class XbpmClient {
   /** Open tasks the person decides in XBPM, newest first. */
   async tasks(): Promise<OpenTask[]> {
     return (await this.request<{ items: OpenTask[] }>("GET", "/tasks")).items;
+  }
+
+  /** One task with its content in Markdown (needs the tasks feature turned on in XBPM). */
+  task(id: string): Promise<TaskDetail> {
+    return this.request<TaskDetail>("GET", `/tasks/${encodeURIComponent(id)}`);
+  }
+
+  /** Approve, reject or answer a task. */
+  async decide(id: string, body: TaskDecision): Promise<void> {
+    await this.request<unknown>("POST", `/tasks/${encodeURIComponent(id)}/decision`, body);
+  }
+
+  /** A file for the prompt of a run (needs the files feature turned on in XBPM). */
+  upload(file: UploadFile): Promise<AttachmentRef> {
+    const form = new FormData();
+    form.append("file", new Blob([file.data as unknown as ArrayBuffer], { type: file.type || "application/octet-stream" }), file.name);
+    return this.request<AttachmentRef>("POST", "/files", undefined, form);
+  }
+
+  /** An image of a task, by the XBPM path `/api/ext/v1/files/<id>`. */
+  async asset(path: string): Promise<{ type: string; bytes: Uint8Array }> {
+    const res = await this.exec("GET", path.replace(/^\/api\/ext\/v1/, ""));
+    return { type: (res.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase(), bytes: new Uint8Array(await res.arrayBuffer()) };
   }
 
   /** Sign out: XBPM forgets the refresh token, the app forgets both tokens. */

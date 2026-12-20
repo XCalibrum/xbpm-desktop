@@ -1,4 +1,4 @@
-import type { Account, AppState, Capture, ChannelProcess, HistoryEntry, Result, Settings, StartRequest, TrackedRun } from "./types";
+import type { Account, AppState, AssetResult, AttachmentRef, Capture, ChannelProcess, HistoryEntry, OpenTask, Result, Settings, StartRequest, TaskDecision, TaskDetail, TrackedRun } from "./types";
 
 /** IPC channel names. Every invoke handler checks that the call comes from one of the app's own pages. */
 export const CH = {
@@ -33,7 +33,23 @@ export const CH = {
   history: "history:list",
   historyRemove: "history:remove",
   historyClear: "history:clear",
+  showTaskEvent: "show-task",
+  tasksList: "tasks:list",
+  taskGet: "tasks:get",
+  taskDecide: "tasks:decide",
+  taskOpen: "tasks:open",
+  taskTarget: "tasks:target",
+  openLink: "link:open",
+  asset: "asset:get",
+  upload: "file:upload",
 } as const;
+
+/** A file as the windows hand it over: bytes are read in the page (paste, drop or the file dialog). */
+export interface UploadRequest {
+  name: string;
+  type: string;
+  data: Uint8Array;
+}
 
 export type SettingsPatch = Partial<Pick<Settings, "lang" | "langAuto" | "autostart" | "showOctopus" | "trigger" | "excluded" | "paused" | "historyLimit" | "taskNotify">>;
 
@@ -77,4 +93,18 @@ export interface XbpmBridge {
   history(): Promise<HistoryEntry[]>;
   historyRemove(id: string): Promise<void>;
   historyClear(): Promise<void>;
+  /** Opens the tasks window (the given task, when there is one). Works only when the administrator turned tasks on. */
+  openTasks(id?: string): void;
+  onShowTask(cb: (id: string) => void): () => void;
+  /** The task the window was opened for (once), null for none. */
+  takeTaskTarget(): Promise<string | null>;
+  listTasks(): Promise<Result<OpenTask[]>>;
+  getTask(id: string): Promise<Result<TaskDetail>>;
+  decideTask(id: string, decision: TaskDecision): Promise<Result<null>>;
+  /** Opens a link of a task in the browser (http, https and mail only). */
+  openLink(url: string): Promise<void>;
+  /** Fetches an image of a task in the main process and returns an address safe to show. */
+  asset(src: string): Promise<AssetResult>;
+  /** Uploads a file for the prompt. */
+  upload(file: UploadRequest): Promise<Result<AttachmentRef>>;
 }

@@ -53,9 +53,21 @@ export interface HistoryEntry {
   startedAt: number;
 }
 
+/** What the XBPM administrator turned on for the desktop app (Settings, System, External apps). */
+export interface Features {
+  /** Tasks are read and decided in this app. */
+  tasks: boolean;
+  /** Files and images can be attached to a prompt. */
+  files: boolean;
+}
+
+export const NO_FEATURES: Features = { tasks: false, files: false };
+
 export interface Account {
   username: string;
   display_name: string;
+  /** Missing on an older XBPM (nothing turned on). */
+  features?: Features;
   /** Language of the account in XBPM (for example `pl` or `en-GB`), when the server tells it. */
   language?: string;
 }
@@ -147,6 +159,39 @@ export interface OpenTask {
   url: string;
 }
 
+/** One task with its content (Markdown) and what the person may do with it here. */
+export interface TaskDetail extends OpenTask {
+  body: string;
+  status: string;
+  can_decide: boolean;
+  /** Decided in this app (approval, question, review). Other kinds are filled in in XBPM. */
+  inline: boolean;
+  allow_reject: boolean;
+  /** Rejecting needs a reason. */
+  needs_reason: boolean;
+  assistant: string | null;
+}
+
+export interface TaskDecision {
+  decision?: "approve" | "reject";
+  text: string;
+}
+
+/** A file or image attached to a prompt, uploaded to XBPM as soon as it is added. */
+export interface AttachmentRef {
+  id: string;
+  name: string;
+  content_type: string;
+  size: number;
+}
+
+/** What the main process hands back for an image in a task: a data address safe to show. */
+export type AssetResult = { ok: true; src: string } | { ok: false };
+
+/** Limits for attachments (the server enforces the same). */
+export const MAX_ATTACHMENTS = 10;
+export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+
 /**
  * Tasks polling: off (signed out or turned off), ok, consent (signed in before the app asked for tasks, sign in
  * again) or unsupported (an older XBPM without the address).
@@ -172,7 +217,9 @@ export interface AppState {
   /** True when this installation can update itself from GitHub (installed with the setup file, not portable or dev). */
   selfUpdate: boolean;
   /** Open tasks waiting for the person in XBPM. */
-  tasks: { status: TasksStatus; count: number };
+  tasks: { status: TasksStatus; count: number; /** Changes when the list of tasks changes. */ stamp: string };
+  /** Turned on by the XBPM administrator, nothing before signing in. */
+  features: Features;
 }
 
 export interface StartRequest {
@@ -180,6 +227,8 @@ export interface StartRequest {
   text: string;
   values: Record<string, unknown>;
   canPaste: boolean;
+  /** Ids of files uploaded with `upload`. */
+  files?: string[];
 }
 
 /** An error that crosses the bridge: a translation key and its parameters. */

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent } from "react";
 import { label as shortcutLabel } from "@shared/accelerator";
 import { TERMINAL, type AppState, type BridgeError, type ChannelProcess, type HistoryEntry, type ProcessField, type TrackedRun } from "@shared/types";
+import { AttachmentBar, filesOf, useAttachments } from "./Attachments";
 import { Icon, IconButton } from "./Icons";
 import { NeuroOctopus } from "./NeuroOctopus";
 import type { Opening } from "./OctopusWindow";
@@ -271,6 +272,7 @@ export function Panel({ state, opening }: { state: AppState; opening: Opening })
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
   const search = useRef<HTMLInputElement>(null);
+  const att = useAttachments(t, state.features.files);
   const reload = useRef(0);
   const [tick, setTick] = useState(0);
 
@@ -323,14 +325,25 @@ export function Panel({ state, opening }: { state: AppState; opening: Opening })
       setProblem(t("panel.required", { label: inputField.label }));
       return;
     }
+    if (att.uploading) {
+      setProblem(t("panel.attachUploading"));
+      return;
+    }
     setBusy(true);
     setProblem("");
-    const r = await bridge().start({ processId: process.id, text, values: extra, canPaste: fromSelection && opening.capture?.editable !== "no" });
+    const r = await bridge().start({
+      processId: process.id,
+      text,
+      values: extra,
+      canPaste: fromSelection && opening.capture?.editable !== "no",
+      ...(att.ids.length ? { files: att.ids } : {}),
+    });
     setBusy(false);
     if (!r.ok) {
       setProblem(errorText(t, r.error));
       return;
     }
+    att.clear();
     if (process.show_result) {
       setView({ kind: "run", runId: r.value.id });
     } else {
@@ -398,6 +411,12 @@ export function Panel({ state, opening }: { state: AppState; opening: Opening })
       <header onPointerDown={moveDown} onPointerMove={gestureMove} onPointerUp={gestureUp} onPointerCancel={gestureUp}>
         <NeuroOctopus mood={busy ? "busy" : "idle"} className="mini" />
         <strong>{t("app.name")}</strong>
+        {state.features.tasks && (
+          <button type="button" className="icon" aria-label={t("tasks.openWindow")} title={t("tasks.openWindow")} onClick={() => bridge().openTasks()}>
+            <Icon name="tasks" />
+            {state.tasks.count > 0 && <span className="badge-count">{state.tasks.count}</span>}
+          </button>
+        )}
         <button type="button" className="icon" aria-label={t("panel.history")} title={t("panel.history")} onClick={() => setView(view.kind === "history" ? { kind: "list" } : { kind: "history" })}>
           <Icon name="history" />
         </button>
@@ -455,9 +474,23 @@ export function Panel({ state, opening }: { state: AppState; opening: Opening })
               rows={3}
               value={text}
               onChange={(e) => setText(e.target.value)}
+              onPaste={(e) => {
+                // a picture or files on the clipboard go to the prompt as attachments (text pastes as usual)
+                const files = state.features.files ? filesOf(e.clipboardData) : [];
+                if (!files.length) return;
+                e.preventDefault();
+                void att.add(files);
+              }}
               placeholder={t("panel.textPlaceholder", { shortcut: shortcutLabel(state.settings.shortcut, bridge().platform) })}
             />
           </label>
+          {state.features.files && att.items.length === 0 && <p className="muted hint">{t("panel.attachHint")}</p>}
+          <AttachmentBar items={att.items} onRemove={att.remove} t={t} />
+          {att.problem && (
+            <p className="error" role="alert">
+              {att.problem}
+            </p>
+          )}
           <input
             ref={search}
             type="search"
