@@ -44,6 +44,8 @@ export function makeState(patch: Partial<AppState> = {}): AppState {
       paused: false,
       historyLimit: 100,
       taskNotify: true,
+      theme: "system",
+      seasonEffects: true,
     },
     account: { username: "anna", display_name: "Anna Nowak" },
     signingIn: false,

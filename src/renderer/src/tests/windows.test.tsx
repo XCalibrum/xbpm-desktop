@@ -245,7 +245,6 @@ describe("settings window", () => {
     expect(fake.bridge.saveSettings).toHaveBeenCalledWith({ historyLimit: 200 });
     await userEvent.click(screen.getByRole("button", { name: "Wyczyść historię" }));
     expect(fake.bridge.historyClear).toHaveBeenCalled();
-    await openTab("Wywołanie");
     await userEvent.selectOptions(screen.getByLabelText("Język"), "en");
     expect(fake.bridge.saveSettings).toHaveBeenCalledWith({ lang: "en" });
     await userEvent.selectOptions(screen.getByLabelText("Język"), "auto");

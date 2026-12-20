@@ -61,7 +61,7 @@ export interface UploadRequest {
   data: Uint8Array;
 }
 
-export type SettingsPatch = Partial<Pick<Settings, "lang" | "langAuto" | "autostart" | "showOctopus" | "trigger" | "excluded" | "paused" | "historyLimit" | "taskNotify">>;
+export type SettingsPatch = Partial<Pick<Settings, "lang" | "langAuto" | "autostart" | "showOctopus" | "trigger" | "excluded" | "paused" | "historyLimit" | "taskNotify" | "theme" | "seasonEffects">>;
 
 /** What the windows can ask the main process for (`window.xbpm`). */
 export interface XbpmBridge {

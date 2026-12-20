@@ -28,6 +28,7 @@ import {
   HISTORY_LIMITS,
   MAX_ATTACHMENT_BYTES,
   NO_FEATURES,
+  THEMES,
   TRIGGERS,
   type Account,
   type AppState,
@@ -44,6 +45,7 @@ import {
   type Result,
   type StartRequest,
   type TrackedRun,
+  type Theme,
   type Trigger,
 } from "@shared/types";
 import { appId } from "./appId";
@@ -156,6 +158,7 @@ export class DesktopApp {
   ) {
     const data = app.getPath("userData");
     this.store = new SettingsStore(join(data, "settings.json"), defaults(systemLang(app.getLocale())));
+    nativeTheme.themeSource = this.store.get().theme;
     this.vault = new SystemVault(join(data, "session.bin"), safeStorage);
     this.history = new History(join(data, "history.json"), () => this.store.get().historyLimit);
     this.tracker = new RunTracker(() => this.client, {
@@ -692,6 +695,7 @@ export class DesktopApp {
     if (next.historyLimit !== before.historyLimit) this.history.trim();
     if (next.trigger !== before.trigger || next.paused !== before.paused) void this.applyTrigger();
     if (next.taskNotify !== before.taskNotify) this.watchTasks();
+    if (next.theme !== before.theme) nativeTheme.themeSource = next.theme;
     this.updateTray();
     this.broadcast();
     return ok(this.state());
@@ -1159,6 +1163,8 @@ export class DesktopApp {
       if (TRIGGERS.includes(patch?.trigger as Trigger)) clean.trigger = patch.trigger;
       if (typeof patch?.paused === "boolean") clean.paused = patch.paused;
       if (typeof patch?.taskNotify === "boolean") clean.taskNotify = patch.taskNotify;
+      if (THEMES.includes(patch?.theme as Theme)) clean.theme = patch.theme;
+      if (typeof patch?.seasonEffects === "boolean") clean.seasonEffects = patch.seasonEffects;
       if (typeof patch?.historyLimit === "number" && HISTORY_LIMITS.includes(patch.historyLimit)) {
         clean.historyLimit = patch.historyLimit;
       }

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { Mood } from "./Octopus";
+import { readSeason, type Season } from "./Season";
 
 /**
  * The neural octopus of the XBPM portal, for the desktop: a mesh in the shape of an octopus. The electrons run
@@ -129,6 +130,56 @@ function rgbOf(mood: Mood): { rgb: string; energy: number } {
   if (mood === "happy") return { rgb: TEAL, energy: 0.14 };
   if (mood === "oops") return { rgb: "255,110,100", energy: 0.08 };
   return { rgb: TEAL, energy: 0.07 };
+}
+
+/** A Santa hat (Christmas) or a chick (Easter) on the mesh, in scene units. */
+function drawSeasonal(ctx: CanvasRenderingContext2D, season: Season, X: (u: number) => number, Y: (u: number) => number, s: number, k: number, beside = false) {
+  ctx.save();
+  if (season === "christmas") {
+    ctx.translate(X(-0.02), Y(-0.43));
+    ctx.rotate(-0.25);
+    const w = 0.13 * s;
+    const h = 0.2 * s;
+    ctx.fillStyle = "#d32f2f";
+    ctx.strokeStyle = "#ffcdd2";
+    ctx.lineWidth = Math.max(1.5, 2 * k);
+    ctx.beginPath();
+    ctx.moveTo(-w, 0);
+    ctx.quadraticCurveTo(-w * 0.4, -h * 1.2, w * 0.7, -h * 0.8);
+    ctx.lineTo(w, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // białe futerko z szarym brzegiem, widoczne także na jasnym tle
+    ctx.fillStyle = "#fafafa";
+    ctx.strokeStyle = "#b0bec5";
+    ctx.lineWidth = Math.max(1, k);
+    ctx.fillRect(-w * 1.05, -0.02 * s, w * 2.1, 0.045 * s);
+    ctx.strokeRect(-w * 1.05, -0.02 * s, w * 2.1, 0.045 * s);
+    ctx.beginPath();
+    ctx.arc(w * 0.75, -h * 0.8, Math.max(3, 0.03 * s), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (season === "easter") {
+    ctx.translate(X(beside ? 0.1 : 0), Y(-0.45));
+    const r = 0.07 * s;
+    ctx.fillStyle = "#ffe45e";
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#f08a24";
+    ctx.beginPath();
+    ctx.moveTo(r * 0.85, -r * 0.1);
+    ctx.lineTo(r * 1.5, r * 0.1);
+    ctx.lineTo(r * 0.85, r * 0.3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#3a2a10";
+    ctx.beginPath();
+    ctx.arc(r * 0.35, -r * 0.3, Math.max(1.2, r * 0.13), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 /** The octopus as a canvas. `electrify` makes it flash and throw sparks every now and then (the one on the desktop). */
@@ -331,6 +382,8 @@ export function NeuroOctopus({ mood, className, electrify = false, rgb }: { mood
           ctx.fill();
         }
       }
+      const season = readSeason();
+      if (season === "christmas" || season === "easter") drawSeasonal(ctx, season, (u) => ox + u * s, (u) => oy + u * s, s, k);
     };
     frame = requestAnimationFrame(draw);
     return () => {

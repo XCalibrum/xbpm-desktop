@@ -4,6 +4,7 @@ import { TERMINAL, type AppState, type BridgeError, type ChannelProcess, type Hi
 import { AttachmentBar, filesOf, useAttachments } from "./Attachments";
 import { Icon, IconButton } from "./Icons";
 import { NeuroOctopus } from "./NeuroOctopus";
+import { SeasonLayer } from "./Season";
 import type { Opening } from "./OctopusWindow";
 import type { TextKey } from "@shared/i18n";
 import { bridge, errorText, useT, type T } from "./bridge";
@@ -427,6 +428,7 @@ export function Panel({ state, opening }: { state: AppState; opening: Opening })
         if (state.features.files) void att.add(filesOf(e.dataTransfer));
       }}
     >
+      <SeasonLayer />
       <header onPointerDown={moveDown} onPointerMove={gestureMove} onPointerUp={gestureUp} onPointerCancel={gestureUp}>
         <NeuroOctopus mood={busy ? "busy" : "idle"} className="mini" />
         <strong>{t("app.name")}</strong>
@@ -505,7 +507,7 @@ export function Panel({ state, opening }: { state: AppState; opening: Opening })
                 e.preventDefault();
                 void att.add(files);
               }}
-              placeholder={t("panel.textPlaceholder", { shortcut: shortcutLabel(state.settings.shortcut, bridge().platform) })}
+              placeholder={t(`panel.placeholder.${state.settings.trigger}` as TextKey, { shortcut: shortcutLabel(state.settings.shortcut, bridge().platform) })}
             />
           </label>
           {state.features.files && (
@@ -513,7 +515,6 @@ export function Panel({ state, opening }: { state: AppState; opening: Opening })
               <button type="button" onClick={() => void att.pick()}>
                 <Icon name="attach" /> {t("panel.attach")}
               </button>
-              {att.items.length === 0 && <span className="muted hint">{t("panel.attachHint")}</span>}
             </div>
           )}
           <AttachmentBar items={att.items} onRemove={att.remove} t={t} />

@@ -11,6 +11,11 @@ export type Trigger = "selection" | "ctrlRight" | "shortcut";
 
 export const TRIGGERS: readonly Trigger[] = ["selection", "ctrlRight", "shortcut"];
 
+/** Look of the windows: follow the system, or always light or dark. */
+export type Theme = "system" | "light" | "dark";
+
+export const THEMES: readonly Theme[] = ["system", "light", "dark"];
+
 export interface Settings {
   /** XBPM address as typed by the user (the same one they open in the browser). */
   server: string;
@@ -34,6 +39,9 @@ export interface Settings {
   historyLimit: number;
   /** System notification when a new task waits for the person in XBPM. */
   taskNotify: boolean;
+  theme: Theme;
+  /** Seasonal extras of the XBPM system (snow, a hat on the octopus). */
+  seasonEffects: boolean;
 }
 
 /** Choices offered for the length of the history. */
@@ -68,6 +76,8 @@ export interface Account {
   display_name: string;
   /** Missing on an older XBPM (nothing turned on). */
   features?: Features;
+  /** Season theme of the XBPM system (`none`, `christmas`, ...), missing on an older XBPM. */
+  season?: string;
   /** Language of the account in XBPM (for example `pl` or `en-GB`), when the server tells it. */
   language?: string;
 }

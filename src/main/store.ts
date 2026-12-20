@@ -3,7 +3,7 @@ import { dirname } from "node:path";
 import { DEFAULT_SHORTCUT } from "@shared/accelerator";
 import { DEFAULT_EXCLUDED, cleanExcluded } from "@shared/apps";
 import { isLang } from "@shared/i18n";
-import { DEFAULT_HISTORY_LIMIT, TRIGGERS, type Lang, type Settings, type Trigger } from "@shared/types";
+import { DEFAULT_HISTORY_LIMIT, THEMES, TRIGGERS, type Lang, type Settings, type Theme, type Trigger } from "@shared/types";
 import type { TokenVault } from "./client";
 
 const MAX_RECENT = 8;
@@ -23,6 +23,8 @@ export function defaults(lang: Lang): Settings {
     paused: false,
     historyLimit: DEFAULT_HISTORY_LIMIT,
     taskNotify: true,
+    theme: "system",
+    seasonEffects: true,
   };
 }
 
@@ -52,6 +54,8 @@ export function sanitize(raw: unknown, fallback: Settings): Settings {
         ? Math.min(5000, Math.max(0, Math.round(o.historyLimit)))
         : fallback.historyLimit,
     taskNotify: typeof o.taskNotify === "boolean" ? o.taskNotify : fallback.taskNotify,
+    theme: THEMES.includes(o.theme as Theme) ? (o.theme as Theme) : fallback.theme,
+    seasonEffects: typeof o.seasonEffects === "boolean" ? o.seasonEffects : fallback.seasonEffects,
   };
 }
 

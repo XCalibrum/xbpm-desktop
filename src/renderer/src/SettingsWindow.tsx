@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { fromKeyPress, label as shortcutLabel } from "@shared/accelerator";
 import { normalizeApp } from "@shared/apps";
-import { LANGS } from "@shared/i18n";
-import { HISTORY_LIMITS, TRIGGERS, type AppState, type Lang } from "@shared/types";
+import { LANGS, type TextKey } from "@shared/i18n";
+import { HISTORY_LIMITS, THEMES, TRIGGERS, type AppState, type Lang, type Theme } from "@shared/types";
+import { SeasonLayer } from "./Season";
 import { NeuroOctopus } from "./NeuroOctopus";
 import { bridge, errorText, useT } from "./bridge";
 
@@ -294,10 +295,6 @@ function Calling({ state }: { state: AppState }) {
           <ExcludedApps state={state} />
         </section>
       )}
-      <section aria-labelledby="s-lang">
-        <h2 id="s-lang">{t("settings.languageSection")}</h2>
-        <Language state={state} />
-      </section>
     </>
   );
 }
@@ -351,6 +348,22 @@ function AppOptions({ state }: { state: AppState }) {
         <input type="checkbox" checked={s.showOctopus} onChange={(e) => void bridge().saveSettings({ showOctopus: e.target.checked })} />
         {t("settings.showOctopus")}
       </label>
+      <label className="check">
+        <input type="checkbox" checked={s.seasonEffects} onChange={(e) => void bridge().saveSettings({ seasonEffects: e.target.checked })} />
+        {t("settings.seasonEffects")}
+      </label>
+      <small>{t("settings.seasonEffectsHelp")}</small>
+      <div className="field">
+        <label htmlFor="theme">{t("settings.theme")}</label>
+        <select id="theme" value={s.theme} onChange={(e) => void bridge().saveSettings({ theme: e.target.value as Theme })}>
+          {THEMES.map((x) => (
+            <option key={x} value={x}>
+              {t(`settings.theme.${x}` as TextKey)}
+            </option>
+          ))}
+        </select>
+      </div>
+      <Language state={state} />
     </section>
   );
 }
@@ -499,6 +512,7 @@ export function SettingsWindow({ state }: { state: AppState }) {
   };
   return (
     <div className="shell">
+      <SeasonLayer />
       <div className="titlebar" aria-hidden />
       <aside className="side">
         <div className="brand">

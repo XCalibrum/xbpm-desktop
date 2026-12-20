@@ -131,8 +131,7 @@ describe("attachments in the prompt", () => {
 
   it("turns a pasted picture into an uploaded attachment and sends its id with the run", async () => {
     const fake = await panel(true);
-    const box = await screen.findByLabelText(/Tekst dla procesu/);
-    expect(screen.getByText(/Wklej \(Ctrl\+V\)/)).toBeInTheDocument();
+    const box = await screen.findByLabelText(/Polecenie/);
     await act(async () => {
       fireEvent.paste(box, { clipboardData: { files: [png()], items: [] } });
     });
@@ -147,8 +146,8 @@ describe("attachments in the prompt", () => {
 
   it("leaves paste alone when the administrator has not turned files on", async () => {
     const fake = await panel(false);
-    const box = await screen.findByLabelText(/Tekst dla procesu/);
-    expect(screen.queryByText(/Wklej \(Ctrl\+V\)/)).toBeNull();
+    const box = await screen.findByLabelText(/Polecenie/);
+    expect(screen.queryByRole("button", { name: /Dołącz plik/ })).toBeNull();
     await act(async () => {
       fireEvent.paste(box, { clipboardData: { files: [png()], items: [] } });
     });
@@ -157,7 +156,7 @@ describe("attachments in the prompt", () => {
 
   it("refuses a file over the limit without uploading it and lets the person remove it", async () => {
     const fake = await panel(true);
-    const box = await screen.findByLabelText(/Tekst dla procesu/);
+    const box = await screen.findByLabelText(/Polecenie/);
     const big = new File([new Uint8Array(11 * 1024 * 1024)], "duzy.bin");
     await act(async () => {
       fireEvent.paste(box, { clipboardData: { files: [big], items: [] } });
@@ -206,5 +205,51 @@ describe("attachments in the prompt", () => {
     const now = new Date(2026, 11, 20, 9, 5, 7);
     expect(niceName({ name: "image.png", type: "image/png" }, "Zrzut ekranu", now)).toBe("Zrzut ekranu 2026-12-20 09-05-07.png");
     expect(niceName({ name: "raport.pdf", type: "application/pdf" }, "Zrzut ekranu", now)).toBe("raport.pdf");
+  });
+});
+
+describe("prompt, theme, language and season", () => {
+  it("says how the text gets in for the chosen way of calling", async () => {
+    for (const [trigger, text] of [
+      ["selection", /kliknij ośmiornicę/],
+      ["ctrlRight", /prawym przyciskiem z wciśniętym Ctrl/],
+      ["shortcut", /naciśnij Ctrl/],
+    ] as const) {
+      const base = makeState();
+      installBridge({ ...base, settings: { ...base.settings, trigger } });
+      const { unmount } = render(<App view="octopus" />);
+      const box = await screen.findByLabelText("Polecenie");
+      expect(box.getAttribute("placeholder")).toMatch(text);
+      unmount();
+    }
+  });
+
+  it("keeps language and theme in the App tab, not in calling", async () => {
+    const fake = installBridge(makeState());
+    render(<App view="settings" />);
+    await userEvent.click(await screen.findByRole("tab", { name: "Wywołanie" }));
+    expect(screen.queryByLabelText("Język")).toBeNull();
+    await userEvent.click(screen.getByRole("tab", { name: "Aplikacja" }));
+    expect(screen.getByLabelText("Język")).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText("Motyw"), "dark");
+    expect(fake.bridge.saveSettings).toHaveBeenCalledWith({ theme: "dark" });
+    await userEvent.click(screen.getByRole("checkbox", { name: /Dodatki sezonowe/ }));
+    expect(fake.bridge.saveSettings).toHaveBeenCalledWith({ seasonEffects: false });
+  });
+
+  it("shows the season layer of the XBPM system and hides it when turned off", async () => {
+    const withSeason = (on: boolean) => {
+      const base = makeState();
+      return { ...base, settings: { ...base.settings, seasonEffects: on }, account: { ...base.account!, season: "winter" } };
+    };
+    installBridge(withSeason(true));
+    const { container, unmount } = render(<App view="settings" />);
+    await screen.findByRole("tablist");
+    await waitFor(() => expect(container.querySelector('canvas[data-season="winter"]')).not.toBeNull());
+    unmount();
+    installBridge(withSeason(false));
+    const off = render(<App view="settings" />);
+    await screen.findByRole("tablist");
+    expect(off.container.querySelector("canvas[data-season]")).toBeNull();
   });
 });

@@ -3,6 +3,7 @@ import type { AppState, BridgeError, OpenTask, TaskDetail } from "@shared/types"
 import type { TextKey } from "@shared/i18n";
 import { Icon } from "./Icons";
 import { Rich } from "./Rich";
+import { SeasonLayer } from "./Season";
 import { bridge, errorText, useT, type T } from "./bridge";
 
 type List = { status: "loading" } | { status: "ready"; items: OpenTask[] } | { status: "error"; error: BridgeError };
@@ -178,6 +179,7 @@ export function TasksWindow({ state }: { state: AppState }) {
 
   return (
     <main className="tasks">
+      <SeasonLayer />
       {open ? (
         <TaskView
           id={open}

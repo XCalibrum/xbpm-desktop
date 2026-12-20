@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { BubbleWindow } from "./BubbleWindow";
 import { OctopusWindow } from "./OctopusWindow";
+import { isSeason, setSeason } from "./Season";
 import { SettingsWindow } from "./SettingsWindow";
 import { TasksWindow } from "./TasksWindow";
 import { useAppState, useT } from "./bridge";
@@ -9,6 +10,11 @@ import { useAppState, useT } from "./bridge";
 export function App({ view }: { view: string }) {
   const state = useAppState();
   const t = useT(state?.settings.lang);
+  // the season of the XBPM system, unless the person turned the extras off
+  const season = state?.settings.seasonEffects === false ? "none" : state?.account?.season;
+  useEffect(() => {
+    setSeason(isSeason(season) ? season : "none");
+  }, [season]);
   useEffect(() => {
     document.documentElement.lang = state?.settings.lang ?? "pl";
     document.body.dataset.view = view;
