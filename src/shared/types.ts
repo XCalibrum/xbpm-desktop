@@ -209,6 +209,9 @@ export interface TaskDetail extends OpenTask {
   /** Rejecting needs a reason. */
   needs_reason: boolean;
   assistant: string | null;
+  /** Repair of a process: the ways to apply the change (`run`, `continue`, `apply`, `agent`). */
+  modes: string[] | null;
+  repair: boolean;
   /** Form to fill in, null for a task without one (or with a field only XBPM can show). */
   form: TaskForm | null;
 }

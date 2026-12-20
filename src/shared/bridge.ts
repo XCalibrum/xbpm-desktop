@@ -44,6 +44,7 @@ export const CH = {
   upload: "file:upload",
   pinPanel: "panel:pin",
   pickFiles: "files:pick",
+  tasksToPrompt: "tasks:to-prompt",
 } as const;
 
 /** A file chosen in the system dialog. `data` is null when it is over the size limit (only the name and size are known). */
@@ -119,6 +120,8 @@ export interface XbpmBridge {
   upload(file: UploadRequest): Promise<Result<AttachmentRef>>;
   /** A pinned panel stays open when it loses the focus (to drag files in from the file manager). */
   pinPanel(pinned: boolean): void;
+  /** Closes the tasks window and opens the panel with the prompt. */
+  closeTasks(): void;
   /** Asks for files in the system dialog (the panel stays open meanwhile). */
   pickFiles(): Promise<PickedFile[]>;
 }

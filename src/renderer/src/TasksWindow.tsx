@@ -48,7 +48,7 @@ function TaskView({ id, state, t, onBack, onDone }: { id: string; state: AppStat
     };
   }, [id]);
 
-  const decide = async (decision?: "approve" | "reject") => {
+  const decide = async (decision?: "approve" | "reject", mode?: string) => {
     if (!task) return;
     const text = note.trim();
     if (task.kind === "question" && !text) return setProblem(t("tasks.answerRequired"));
@@ -64,7 +64,7 @@ function TaskView({ id, state, t, onBack, onDone }: { id: string; state: AppStat
     const r = await bridge().decideTask(task.id, {
       ...(decision ? { decision } : {}),
       text,
-      ...(sendForm && task.form ? { values: valuesToSend(task.form, values) } : {}),
+      ...(mode ? { values: { mode } } : sendForm && task.form ? { values: valuesToSend(task.form, values) } : {}),
     });
     setBusy(false);
     if (!r.ok) return setProblem(errorText(t, r.error));
@@ -128,7 +128,18 @@ function TaskView({ id, state, t, onBack, onDone }: { id: string; state: AppStat
             </p>
           )}
           <div className="actions">
-            {task.kind === "manual" ? (
+            {task.kind === "repair_process" ? (
+              <>
+                {(task.modes ?? []).map((m, i) => (
+                  <button key={m} type="button" className={i === 0 ? "primary" : ""} disabled={busy} onClick={() => void decide("approve", m)}>
+                    {t(`tasks.mode.${m}` as TextKey)}
+                  </button>
+                ))}
+                <button type="button" className="danger" disabled={busy} onClick={() => void decide("reject")}>
+                  {t("tasks.rejectChange")}
+                </button>
+              </>
+            ) : task.kind === "manual" ? (
               <button type="button" className="primary" disabled={busy} onClick={() => void decide()}>
                 {t("tasks.submit")}
               </button>
@@ -156,8 +167,8 @@ function TaskView({ id, state, t, onBack, onDone }: { id: string; state: AppStat
           <Icon name="back" /> {t("tasks.back")}
         </button>
         <span className="spacer" />
-        <button type="button" onClick={() => bridge().tryPanel()}>
-          <Icon name="paste" /> {t("tasks.prompt")}
+        <button type="button" onClick={() => bridge().closeTasks()}>
+          <Icon name="close" /> {t("tasks.close")}
         </button>
         <button type="button" onClick={() => void bridge().openLink(task.url)}>
           <Icon name="open" /> {t("tasks.openXbpm")}
@@ -223,8 +234,8 @@ export function TasksWindow({ state }: { state: AppState }) {
           <div className="task-head row">
             <h2>{t("tasks.title")}</h2>
             <span className="row-buttons">
-              <button type="button" onClick={() => bridge().tryPanel()}>
-                <Icon name="paste" /> {t("tasks.prompt")}
+              <button type="button" onClick={() => bridge().closeTasks()}>
+                <Icon name="close" /> {t("tasks.close")}
               </button>
               <button type="button" onClick={() => void load()}>
                 {t("tasks.refresh")}

@@ -24,6 +24,8 @@ const TASK: TaskDetail = {
   needs_reason: true,
   assistant: null,
   form: null,
+  modes: null,
+  repair: false,
 };
 
 describe("Markdown of a task", () => {
@@ -297,12 +299,37 @@ describe("form of a task and the way back to the prompt", () => {
     await waitFor(() => expect(fake.bridge.decideTask).toHaveBeenCalledWith("t1", { text: "", values: { kwota: 7, dzial: "it", poz: [1] } }));
   });
 
-  it("has a way back to the prompt from the list and from a task", async () => {
+  it("closes the tasks window into the prompt from the list and from a task", async () => {
     const fake = await openForm();
-    await userEvent.click(screen.getByRole("button", { name: /Polecenie/ }));
-    expect(fake.bridge.tryPanel).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole("button", { name: "Zamknij" }));
+    expect(fake.bridge.closeTasks).toHaveBeenCalledTimes(1);
     await userEvent.click(screen.getByRole("button", { name: /Wróć do listy/ }));
-    await userEvent.click(screen.getByRole("button", { name: /Polecenie/ }));
-    expect(fake.bridge.tryPanel).toHaveBeenCalledTimes(2);
+    await userEvent.click(screen.getByRole("button", { name: "Zamknij" }));
+    expect(fake.bridge.closeTasks).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("repair tasks", () => {
+  const open = async (task: TaskDetail) => {
+    const fake = installBridge(makeState({ features: { tasks: true, files: false } }));
+    fake.bridge.listTasks.mockResolvedValue({ ok: true, value: [task] });
+    fake.bridge.getTask.mockResolvedValue({ ok: true, value: task });
+    render(<App view="tasks" />);
+    await userEvent.click(await screen.findByRole("button", { name: new RegExp(task.title) }));
+    return fake;
+  };
+
+  it("resumes a step without changes or rejects it with a reason", async () => {
+    const fake = await open({ ...TASK, kind: "repair", title: "Wznów proces", needs_reason: false, repair: true, body: "Krok stanął." });
+    await userEvent.type(await screen.findByRole("textbox"), "Nie warto");
+    await userEvent.click(screen.getByRole("button", { name: "Odrzuć" }));
+    await waitFor(() => expect(fake.bridge.decideTask).toHaveBeenCalledWith("t1", { decision: "reject", text: "Nie warto" }));
+  });
+
+  it("applies a change of a process the chosen way", async () => {
+    const fake = await open({ ...TASK, kind: "repair_process", title: "Zmień proces", needs_reason: false, repair: true, modes: ["run", "apply"], body: "Zmiany" });
+    expect(screen.queryByRole("button", { name: "Zatwierdź" })).toBeNull();
+    await userEvent.click(await screen.findByRole("button", { name: "Zastosuj" }));
+    await waitFor(() => expect(fake.bridge.decideTask).toHaveBeenCalledWith("t1", { decision: "approve", text: "", values: { mode: "apply" } }));
   });
 });

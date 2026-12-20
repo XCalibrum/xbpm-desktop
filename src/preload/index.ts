@@ -52,6 +52,7 @@ const bridge: XbpmBridge = {
   upload: (file) => ipcRenderer.invoke(CH.upload, file),
   pinPanel: (pinned) => ipcRenderer.send(CH.pinPanel, pinned),
   pickFiles: () => ipcRenderer.invoke(CH.pickFiles),
+  closeTasks: () => ipcRenderer.send(CH.tasksToPrompt),
 };
 
 contextBridge.exposeInMainWorld("xbpm", bridge);

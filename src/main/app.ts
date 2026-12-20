@@ -366,6 +366,9 @@ export class DesktopApp {
       webPreferences: this.webPreferences(),
     });
     win.setMenu(null);
+    // same as the settings window: the icon is set again after creation and the task bar button gets the app details,
+    // otherwise Windows shows the Electron logo
+    win.setIcon(this.icon());
     if (process.platform === "win32") win.setAppDetails({ appId: appId(), appIconPath: this.icon(), appIconIndex: 0 });
     win.once("ready-to-show", () => win.show());
     win.on("closed", () => {
@@ -1237,6 +1240,13 @@ export class DesktopApp {
       this.showPanel({ text: "", fromSelection: false }, "octopus");
     });
     on(CH.taskOpen, (id?: string) => this.openTasks(typeof id === "string" ? id.slice(0, 64) : undefined));
+    on(CH.tasksToPrompt, () => {
+      // from the tasks window: close it and show the prompt, nothing is read from other apps
+      this.tasksWin?.close();
+      this.hideBubble();
+      this.source = null;
+      this.showPanel({ text: "", fromSelection: false }, "octopus");
+    });
     on(CH.pinPanel, (pinned: unknown) => {
       this.pinned = pinned === true;
     });
