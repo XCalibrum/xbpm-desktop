@@ -41,7 +41,9 @@ async function draw(win, name, svg, outputs) {
 app.whenReady().then(async () => {
   const win = new BrowserWindow({ width: SIZE, height: SIZE, show: false, transparent: true, backgroundColor: "#00000000", frame: false, webPreferences: { offscreen: true } });
   // the neural octopus: fine mesh for the app icon, bolder mesh for the small tray icon
-  await draw(win, "icon", neuroSvg(4.5, 2.6, 99, true), [[512, "icon.png"], [256, "icon-256.png"], [128, "icon-128.png"], [64, "icon-64.png"], [48, "icon-48.png"], [32, "icon-32.png"], [24, "icon-24.png"], [16, "icon-16.png"]]);
+  await draw(win, "icon", neuroSvg(4.5, 2.6, 99, true), [[512, "icon.png"], [256, "icon-256.png"], [128, "icon-128.png"], [64, "icon-64.png"]]);
+  // title bar and task bar sizes: a bolder mesh with short arms, so the octopus fills the tile
+  await draw(win, "icon-small", neuroSvg(10, 5.5, 3, true, 2), [[48, "icon-48.png"], [32, "icon-32.png"], [24, "icon-24.png"], [16, "icon-16.png"]]);
   await draw(win, "tray", neuroSvg(7, 4.5, 3), [[32, "tray.png"], [64, "tray@2x.png"]]);
   // icon.ico: PNG frames from 16 to 256 px
   const { readFileSync, unlinkSync } = require("node:fs");

@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { app, session } from "electron";
 import { DesktopApp } from "./app";
+import { appId, registerDevAppId } from "./appId";
 
 /** Entry point: one instance, locked down web contents, then the desktop app. */
 
@@ -23,10 +24,10 @@ if (!app.requestSingleInstanceLock()) {
   app.on("before-quit", () => desktop?.shutdown());
 
   void app.whenReady().then(async () => {
-    // dev runs get their own id so Windows does not group them under the installed app or electron.exe
-    app.setAppUserModelId(app.isPackaged ? "com.calibrum.xbpm.desktop" : "com.calibrum.xbpm.desktop.dev");
-    session.defaultSession.setPermissionRequestHandler((_wc, _permission, done) => done(false));
     const resources = app.isPackaged ? join(process.resourcesPath, "resources") : join(__dirname, "../../resources");
+    registerDevAppId("XBPM (dev)", join(resources, "icon.png"));
+    app.setAppUserModelId(appId());
+    session.defaultSession.setPermissionRequestHandler((_wc, _permission, done) => done(false));
     desktop = new DesktopApp(process.env.ELECTRON_RENDERER_URL, resources);
     await desktop.start();
   });

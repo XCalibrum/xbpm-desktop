@@ -37,6 +37,7 @@ import {
   type TrackedRun,
   type Trigger,
 } from "@shared/types";
+import { appId } from "./appId";
 import { XbpmClient } from "./client";
 import { electronClip } from "./clip";
 import { AppError, toBridge } from "./errors";
@@ -258,6 +259,8 @@ export class DesktopApp {
     });
     win.setMenu(null);
     win.setIcon(this.icon());
+    // the task bar button takes its icon from these details; without them a dev run shows electron.exe's logo
+    if (process.platform === "win32") win.setAppDetails({ appId: appId(), appIconPath: this.icon(), appIconIndex: 0 });
     win.once("ready-to-show", () => win.show());
     win.on("closed", () => {
       this.settingsWin = null;
@@ -797,7 +800,7 @@ export class DesktopApp {
   }
 
   private toast(title: string, body: string, onClick: () => void): void {
-    const n = new Notification({ title, body: body.slice(0, 240), icon: this.icon(), silent: false });
+    const n = new Notification({ title, body: body.slice(0, 240), icon: join(this.resources, "icon.png"), silent: false });
     this.toasts.add(n);
     const forget = () => this.toasts.delete(n);
     n.on("close", forget);
