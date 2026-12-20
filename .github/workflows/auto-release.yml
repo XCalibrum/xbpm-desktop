@@ -1,0 +1,62 @@
+# A new patch version every 10 commits on main since the last release tag. It does what `npm run release -- patch`
+# does (bump package.json, commit "Release vX.Y.Z", tag) and then starts release.yml on that tag.
+# The release is built only after the checks of release.yml pass. Run it by hand to release earlier.
+name: Auto release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: auto-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - name: Is it time for a release
+        id: due
+        run: |
+          last="$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || true)"
+          if [ -n "$last" ]; then count="$(git rev-list --count "$last..HEAD")"; else count="$(git rev-list --count HEAD)"; fi
+          echo "Last tag: ${last:-none}, commits since: $count"
+          if [ "$count" -ge 10 ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "due=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Bump, tag and start the release
+        if: steps.due.outputs.due == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          next="$(node -e '
+            const [a, b, c] = require("./package.json").version.split(".").map(Number);
+            console.log(`${a}.${b}.${c + 1}`);
+          ')"
+          if git rev-parse -q --verify "refs/tags/v$next" >/dev/null; then echo "Tag v$next exists"; exit 1; fi
+          node -e '
+            const fs = require("fs");
+            const v = process.argv[1];
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8")); pkg.version = v;
+            fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n");
+            const lock = JSON.parse(fs.readFileSync("package-lock.json", "utf8")); lock.version = v;
+            if (lock.packages && lock.packages[""]) lock.packages[""].version = v;
+            fs.writeFileSync("package-lock.json", JSON.stringify(lock, null, 2) + "\n");
+          ' "$next"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json
+          git commit -m "Release v$next"
+          git tag -a "v$next" -m "XBPM Desktop $next"
+          git push origin main "v$next"
+          gh workflow run release.yml --ref "v$next"

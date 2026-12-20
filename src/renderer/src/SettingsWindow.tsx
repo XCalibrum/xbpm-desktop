@@ -339,6 +339,7 @@ function TaskOptions({ state }: { state: AppState }) {
 
 function AppOptions({ state }: { state: AppState }) {
   const t = useT(state.settings.lang);
+  const [updateError, setUpdateError] = useState<string | null>(null);
   const s = state.settings;
   return (
     <section aria-labelledby="s-app">
@@ -351,6 +352,12 @@ function AppOptions({ state }: { state: AppState }) {
         <input type="checkbox" checked={s.showOctopus} onChange={(e) => void bridge().saveSettings({ showOctopus: e.target.checked })} />
         {t("settings.showOctopus")}
       </label>
+      <div className="row">
+        <button type="button" onClick={() => void bridge().installUpdateFile().then(setUpdateError)}>
+          {t("settings.updateFile")}
+        </button>
+        <p className="note">{updateError ?? t("settings.updateFileHint")}</p>
+      </div>
       {state.update ? (
         <div className="row">
           <p className="note">{t("settings.update", { version: state.update })}</p>

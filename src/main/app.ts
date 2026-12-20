@@ -4,6 +4,7 @@ import {
   app,
   BrowserWindow,
   clipboard,
+  dialog,
   globalShortcut,
   ipcMain,
   Menu,
@@ -51,7 +52,7 @@ import { isOwnPage, isRunLink, normalizeServer, serverCandidates } from "./serve
 import { SettingsStore, SystemVault, defaults } from "./store";
 import { Uia, type Selection } from "./uia";
 import { History } from "./history";
-import { Updates, installedWithSetup } from "./updates";
+import { Updates, installedWithSetup, planSetup, runSetup, setupExtensions, verifySetup } from "./updates";
 
 const ok = <T>(value: T): Result<T> => ({ ok: true, value });
 const fail = (err: unknown): Result<never> => ({ ok: false, error: toBridge(err) });
@@ -935,6 +936,17 @@ export class DesktopApp {
     handle(CH.cancelSignIn, () => this.signing?.abort());
     handle(CH.signOut, () => this.signOut());
     handle(CH.installUpdate, () => this.updates.installNow());
+    handle(CH.installUpdateFile, async () => {
+      const picked = await dialog.showOpenDialog({ properties: ["openFile"], filters: [{ name: "XBPM Desktop", extensions: setupExtensions(process.platform) }] });
+      const file = picked.filePaths[0];
+      if (picked.canceled || !file) return null;
+      if (verifySetup(file) === "bad") return this.t("settings.updateBadSum");
+      const plan = planSetup(file, process.platform, process.env.APPIMAGE);
+      if (plan.kind === "unsupported") return this.t("settings.updateFailed");
+      const quit = await runSetup(plan, (p) => shell.openPath(p));
+      if (quit) setTimeout(() => app.quit(), 500);
+      return null;
+    });
 
     on(CH.bubbleClick, () => void this.onBubbleClick());
     on(CH.openPanel, () => void this.openFromOctopus());

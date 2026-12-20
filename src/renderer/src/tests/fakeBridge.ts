@@ -107,6 +107,7 @@ export function installBridge(state: AppState) {
     signOut: vi.fn(async () => {}),
     bubbleClick: vi.fn(),
     installUpdate: vi.fn(async () => {}),
+    installUpdateFile: vi.fn(async (): Promise<string | null> => null),
     history: vi.fn(async (): Promise<HistoryEntry[]> => []),
     historyRemove: vi.fn(async (_id: string) => {}),
     historyClear: vi.fn(async () => {}),

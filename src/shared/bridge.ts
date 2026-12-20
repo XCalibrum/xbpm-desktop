@@ -27,6 +27,7 @@ export const CH = {
   signOut: "auth:signout",
   bubbleClick: "bubble:click",
   installUpdate: "update:install",
+  installUpdateFile: "update:install-file",
   history: "history:list",
   historyRemove: "history:remove",
   historyClear: "history:clear",
@@ -65,6 +66,8 @@ export interface XbpmBridge {
   bubbleClick(): void;
   /** Quits, installs the downloaded version and starts it. */
   installUpdate(): Promise<void>;
+  /** Offline update: asks for a downloaded setup file, checks its SHA-256 when a .sha256 file lies next to it, installs and restarts. Resolves with an error text, null when cancelled or started. */
+  installUpdateFile(): Promise<string | null>;
   /** Finished and running runs kept on disk, newest first. */
   history(): Promise<HistoryEntry[]>;
   historyRemove(id: string): Promise<void>;

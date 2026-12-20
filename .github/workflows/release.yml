@@ -9,6 +9,8 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  # started by auto-release.yml on the new tag (a tag pushed with the workflow token starts nothing by itself)
+  workflow_dispatch:
 
 permissions:
   contents: read

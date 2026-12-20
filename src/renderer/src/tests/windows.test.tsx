@@ -305,4 +305,14 @@ describe("small octopus next to a selection", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Uruchom proces XBPM na zaznaczonym tekście" }));
     expect(fake.bridge.bubbleClick).toHaveBeenCalled();
   });
+
+  it("installs from a file and shows the error the installer gives back", async () => {
+    const fake = installBridge(makeState());
+    vi.mocked(fake.bridge.installUpdateFile).mockResolvedValueOnce("Suma nie pasuje");
+    render(<App view="settings" />);
+    await openTab("Aplikacja");
+    await userEvent.click(screen.getByRole("button", { name: "Zainstaluj z pliku…" }));
+    expect(fake.bridge.installUpdateFile).toHaveBeenCalled();
+    expect(await screen.findByText("Suma nie pasuje")).toBeInTheDocument();
+  });
 });
