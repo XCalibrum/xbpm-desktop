@@ -9,6 +9,7 @@ import {
   ipcMain,
   Menu,
   nativeImage,
+  nativeTheme,
   Notification,
   powerMonitor,
   safeStorage,
@@ -70,6 +71,14 @@ interface BubbleState {
   editable: Editable;
   timer: ReturnType<typeof setTimeout>;
 }
+
+/** The window buttons of the settings window, in the colors of the page behind them (see `body[data-view="settings"]`). */
+function settingsOverlay() {
+  return nativeTheme.shouldUseDarkColors
+    ? { color: "#082f48", symbolColor: "#e8f4fb", height: TITLE_BAR }
+    : { color: "#f1f6fa", symbolColor: "#10283a", height: TITLE_BAR };
+}
+const TITLE_BAR = 34;
 
 /** The whole desktop app: one octopus window (idle or panel), the settings window, the tray icon. */
 export class DesktopApp {
@@ -255,8 +264,16 @@ export class DesktopApp {
       autoHideMenuBar: true,
       title: `${this.t("app.name")}: ${this.t("settings.title")}`,
       icon: this.icon(),
+      // our own title bar: no small icon and no caption, only the window buttons over the page (the page is the drag area)
+      titleBarStyle: "hidden",
+      titleBarOverlay: settingsOverlay(),
       webPreferences: this.webPreferences(),
     });
+    const retheme = () => {
+      if (!win.isDestroyed()) win.setTitleBarOverlay(settingsOverlay());
+    };
+    nativeTheme.on("updated", retheme);
+    win.on("closed", () => nativeTheme.off("updated", retheme));
     win.setMenu(null);
     win.setIcon(this.icon());
     // the task bar button takes its icon from these details; without them a dev run shows electron.exe's logo

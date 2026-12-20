@@ -493,6 +493,7 @@ export function SettingsWindow({ state }: { state: AppState }) {
   };
   return (
     <div className="shell">
+      <div className="titlebar" aria-hidden />
       <aside className="side">
         <div className="brand">
           <NeuroOctopus mood={state.signingIn ? "busy" : state.account ? "happy" : "idle"} className="hero" />

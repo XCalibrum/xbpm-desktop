@@ -411,3 +411,8 @@ body[data-view="bubble"] { background: transparent; overflow: hidden; user-selec
   opacity: 0.7;
 }
 .panel .grip:hover { opacity: 1; }
+
+/* --- settings window: own title bar (no icon, no caption); the strip drags the window, the buttons are Windows' overlay --- */
+.titlebar { position: fixed; top: 0; left: 0; right: 0; height: 34px; -webkit-app-region: drag; z-index: 5; }
+.side nav, .side button, .side a { -webkit-app-region: no-drag; }
+body[data-view="settings"] .settings { padding-top: 42px; }
