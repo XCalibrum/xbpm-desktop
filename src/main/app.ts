@@ -1242,10 +1242,15 @@ export class DesktopApp {
     on(CH.taskOpen, (id?: string) => this.openTasks(typeof id === "string" ? id.slice(0, 64) : undefined));
     on(CH.tasksToPrompt, () => {
       // from the tasks window: close it and show the prompt, nothing is read from other apps
-      this.tasksWin?.close();
       this.hideBubble();
       this.source = null;
-      this.showPanel({ text: "", fromSelection: false }, "octopus");
+      const show = () => this.showPanel({ text: "", fromSelection: false }, "octopus");
+      const win = this.tasksWin;
+      if (win && !win.isDestroyed()) {
+        // the panel opens once the window is gone, so the focus lands on it
+        win.once("closed", () => setTimeout(show, 60));
+        win.close();
+      } else show();
     });
     on(CH.pinPanel, (pinned: unknown) => {
       this.pinned = pinned === true;
