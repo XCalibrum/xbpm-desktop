@@ -42,7 +42,17 @@ export const CH = {
   openLink: "link:open",
   asset: "asset:get",
   upload: "file:upload",
+  pinPanel: "panel:pin",
+  pickFiles: "files:pick",
 } as const;
+
+/** A file chosen in the system dialog. `data` is null when it is over the size limit (only the name and size are known). */
+export interface PickedFile {
+  name: string;
+  type: string;
+  size: number;
+  data: Uint8Array | null;
+}
 
 /** A file as the windows hand it over: bytes are read in the page (paste, drop or the file dialog). */
 export interface UploadRequest {
@@ -107,4 +117,8 @@ export interface XbpmBridge {
   asset(src: string): Promise<AssetResult>;
   /** Uploads a file for the prompt. */
   upload(file: UploadRequest): Promise<Result<AttachmentRef>>;
+  /** A pinned panel stays open when it loses the focus (to drag files in from the file manager). */
+  pinPanel(pinned: boolean): void;
+  /** Asks for files in the system dialog (the panel stays open meanwhile). */
+  pickFiles(): Promise<PickedFile[]>;
 }

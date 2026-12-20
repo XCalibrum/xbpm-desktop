@@ -1,4 +1,5 @@
-import { join } from "node:path";
+import { readFile, stat } from "node:fs/promises";
+import { basename, extname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   app,
@@ -21,7 +22,7 @@ import {
 } from "electron";
 import { label } from "@shared/accelerator";
 import { isExcluded } from "@shared/apps";
-import { CH, type SettingsPatch, type UploadRequest } from "@shared/bridge";
+import { CH, type PickedFile, type SettingsPatch, type UploadRequest } from "@shared/bridge";
 import { isLang, matchLang, systemLang, translate, type TextKey } from "@shared/i18n";
 import {
   HISTORY_LIMITS,
@@ -67,6 +68,25 @@ import { Updates, installedWithSetup, planSetup, runSetup, setupExtensions, veri
 const ok = <T>(value: T): Result<T> => ({ ok: true, value });
 const fail = (err: unknown): Result<never> => ({ ok: false, error: toBridge(err) });
 const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** Types of files chosen in the dialog (the rest goes as plain bytes, XBPM looks at the name too). */
+const MIME: Record<string, string> = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+  ".bmp": "image/bmp",
+  ".pdf": "application/pdf",
+  ".txt": "text/plain",
+  ".md": "text/markdown",
+  ".csv": "text/csv",
+  ".json": "application/json",
+  ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  ".zip": "application/zip",
+};
 
 /** How long the small octopus waits next to a selection. */
 const BUBBLE_MS = 3000;
@@ -116,6 +136,9 @@ export class DesktopApp {
   /** The task the tasks window should show when it asks (it may still be loading). */
   private pendingTask: string | null = null;
   private featuresAt = 0;
+  /** The panel stays open when it loses the focus: pinned by the person or attachments waiting, or a file dialog is open. */
+  private pinned = false;
+  private dialogOpen = false;
   private tray: Tray | null = null;
   private quitting = false;
   private readonly mouse = new MouseHook();
@@ -249,7 +272,7 @@ export class DesktopApp {
     });
     win.setAlwaysOnTop(true, "floating");
     win.on("blur", () => {
-      if (this.mode === "panel" && !this.drag) this.closePanel();
+      if (this.mode === "panel" && !this.drag && !this.pinned && !this.dialogOpen) this.closePanel();
     });
     win.on("close", (e) => {
       if (!this.quitting) {
@@ -367,6 +390,7 @@ export class DesktopApp {
       if (!this.store.get().showOctopus) this.octo.hide();
       return;
     }
+    this.pinned = false;
     const p = this.idlePoint();
     this.setMode("idle", { ...p, ...IDLE });
     if (!this.store.get().showOctopus) this.octo.hide();
@@ -999,6 +1023,32 @@ export class DesktopApp {
     }
   }
 
+  /** Files from the system dialog, read here. The panel is the parent, so it stays open (no close on blur meanwhile). */
+  private async pickFiles(): Promise<PickedFile[]> {
+    if (!this.features().files || this.dialogOpen) return [];
+    this.dialogOpen = true;
+    try {
+      const picked = await dialog.showOpenDialog(this.octo, { properties: ["openFile", "multiSelections"] });
+      if (picked.canceled) return [];
+      const out: PickedFile[] = [];
+      for (const path of picked.filePaths.slice(0, 10)) {
+        const { size } = await stat(path);
+        const name = basename(path);
+        const type = MIME[extname(name).toLowerCase()] ?? "application/octet-stream";
+        out.push({ name, type, size, data: size > 0 && size <= MAX_ATTACHMENT_BYTES ? new Uint8Array(await readFile(path)) : null });
+      }
+      return out;
+    } catch {
+      return [];
+    } finally {
+      this.dialogOpen = false;
+      if (this.mode === "panel" && !this.octo.isDestroyed()) {
+        this.octo.show();
+        this.octo.focus();
+      }
+    }
+  }
+
   private async upload(file: UploadRequest): Promise<Result<AttachmentRef>> {
     try {
       const name = typeof file?.name === "string" ? file.name.slice(0, 200) : "";
@@ -1132,6 +1182,7 @@ export class DesktopApp {
     handle(CH.openLink, (url: string) => this.openTaskLink(str(url, 2000)));
     handle(CH.asset, (src: string) => this.asset(str(src, 8_000_000)));
     handle(CH.upload, (file: UploadRequest) => this.upload(file));
+    handle(CH.pickFiles, () => this.pickFiles());
     handle(CH.history, () => this.history.list());
     handle(CH.historyRemove, (id: string) => this.history.remove(str(id, 64)));
     handle(CH.historyClear, () => this.history.clear());
@@ -1166,6 +1217,9 @@ export class DesktopApp {
       this.showPanel({ text: "", fromSelection: false }, "octopus");
     });
     on(CH.taskOpen, (id?: string) => this.openTasks(typeof id === "string" ? id.slice(0, 64) : undefined));
+    on(CH.pinPanel, (pinned: unknown) => {
+      this.pinned = pinned === true;
+    });
     on(CH.closePanel, () => this.closePanel());
     on(CH.openSettings, () => {
       this.closePanel();

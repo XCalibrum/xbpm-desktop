@@ -1,7 +1,7 @@
 import { vi } from "vitest";
 import type { XbpmBridge } from "@shared/bridge";
 import type { Account, AppState, AssetResult, AttachmentRef, Capture, ChannelProcess, HistoryEntry, OpenTask, Result, StartRequest, TaskDecision, TaskDetail, TrackedRun } from "@shared/types";
-import type { UploadRequest } from "@shared/bridge";
+import type { PickedFile, UploadRequest } from "@shared/bridge";
 import { DEFAULT_SHORTCUT } from "@shared/accelerator";
 
 export const PROCESSES: ChannelProcess[] = [
@@ -125,6 +125,8 @@ export function installBridge(state: AppState) {
     decideTask: vi.fn(async (_id: string, _d: TaskDecision): Promise<Result<null>> => ({ ok: true, value: null })),
     openLink: vi.fn(async (_url: string) => {}),
     asset: vi.fn(async (_src: string): Promise<AssetResult> => ({ ok: false })),
+    pinPanel: vi.fn((_pinned: boolean) => {}),
+    pickFiles: vi.fn(async (): Promise<PickedFile[]> => []),
     upload: vi.fn(async (f: UploadRequest): Promise<Result<AttachmentRef>> => ({ ok: true, value: { id: "f1", name: f.name, content_type: f.type, size: f.data.length } })),
   } satisfies XbpmBridge;
   window.xbpm = bridge;

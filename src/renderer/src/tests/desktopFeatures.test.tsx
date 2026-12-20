@@ -168,6 +168,33 @@ describe("attachments in the prompt", () => {
     expect(screen.queryByText("duzy.bin")).toBeNull();
   });
 
+  it("attaches files chosen in the system dialog, with the panel kept open", async () => {
+    const fake = await panel(true);
+    fake.bridge.pickFiles.mockResolvedValue([
+      { name: "raport.pdf", type: "application/pdf", size: 3, data: new Uint8Array([1, 2, 3]) },
+      { name: "wielki.zip", type: "application/zip", size: 99 * 1024 * 1024, data: null },
+    ]);
+    await userEvent.click(await screen.findByRole("button", { name: /Dołącz plik/ }));
+    await waitFor(() => expect(fake.bridge.upload).toHaveBeenCalledTimes(1));
+    expect(fake.bridge.upload.mock.calls[0]![0].name).toBe("raport.pdf");
+    expect(await screen.findByText(/za duży/)).toBeInTheDocument();
+    // attachments waiting pin the panel, removing them lets go
+    await waitFor(() => expect(fake.bridge.pinPanel).toHaveBeenLastCalledWith(true));
+    for (const x of screen.getAllByRole("button", { name: /Usuń załącznik/ })) await userEvent.click(x);
+    await waitFor(() => expect(fake.bridge.pinPanel).toHaveBeenLastCalledWith(false));
+  });
+
+  it("takes files dropped on the panel and pins on request", async () => {
+    const fake = await panel(true);
+    const dialog = await screen.findByRole("dialog");
+    await act(async () => {
+      fireEvent.drop(dialog, { dataTransfer: { files: [png()], items: [], types: ["Files"] } });
+    });
+    await waitFor(() => expect(fake.bridge.upload).toHaveBeenCalled());
+    await userEvent.click(screen.getByRole("button", { name: /Przypnij okno/ }));
+    expect(screen.getByRole("button", { name: /Przypnij okno/ })).toHaveAttribute("aria-pressed", "true");
+  });
+
   it("shows the tasks button with a count only when tasks are on", async () => {
     installBridge(makeState({ features: { tasks: true, files: false }, tasks: { status: "ok", count: 3, stamp: "a,b,c" } }));
     render(<App view="octopus" />);

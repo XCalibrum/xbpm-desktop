@@ -50,6 +50,8 @@ const bridge: XbpmBridge = {
   openLink: (url) => ipcRenderer.invoke(CH.openLink, url),
   asset: (src) => ipcRenderer.invoke(CH.asset, src),
   upload: (file) => ipcRenderer.invoke(CH.upload, file),
+  pinPanel: (pinned) => ipcRenderer.send(CH.pinPanel, pinned),
+  pickFiles: () => ipcRenderer.invoke(CH.pickFiles),
 };
 
 contextBridge.exposeInMainWorld("xbpm", bridge);

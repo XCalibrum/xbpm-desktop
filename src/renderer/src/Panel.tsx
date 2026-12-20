@@ -273,8 +273,15 @@ export function Panel({ state, opening }: { state: AppState; opening: Opening })
   const [busy, setBusy] = useState(false);
   const search = useRef<HTMLInputElement>(null);
   const att = useAttachments(t, state.features.files);
+  const [pin, setPin] = useState(false);
   const reload = useRef(0);
   const [tick, setTick] = useState(0);
+
+  // with attachments waiting the panel stays open when the focus moves away (the file manager, the file dialog)
+  const pinned = pin || att.items.length > 0;
+  useEffect(() => {
+    bridge().pinPanel(pinned);
+  }, [pinned]);
 
   useEffect(() => {
     if (!signedIn) return;
@@ -407,10 +414,27 @@ export function Panel({ state, opening }: { state: AppState; opening: Opening })
   const shown = view.kind === "run" ? state.runs.find((r) => r.id === view.runId) : undefined;
 
   return (
-    <div className="panel" role="dialog" aria-label={t("app.name")}>
+    <div
+      className="panel"
+      role="dialog"
+      aria-label={t("app.name")}
+      onDragOver={(e) => {
+        if (state.features.files && e.dataTransfer?.types.includes("Files")) e.preventDefault();
+      }}
+      onDrop={(e) => {
+        // files dropped anywhere on the panel are attached (never opened by the page)
+        e.preventDefault();
+        if (state.features.files) void att.add(filesOf(e.dataTransfer));
+      }}
+    >
       <header onPointerDown={moveDown} onPointerMove={gestureMove} onPointerUp={gestureUp} onPointerCancel={gestureUp}>
         <NeuroOctopus mood={busy ? "busy" : "idle"} className="mini" />
         <strong>{t("app.name")}</strong>
+        {state.features.files && (
+          <button type="button" className={pin ? "icon pinned" : "icon"} aria-pressed={pin} aria-label={t("panel.pin")} title={t("panel.pin")} onClick={() => setPin((v) => !v)}>
+            <Icon name="pin" />
+          </button>
+        )}
         {state.features.tasks && (
           <button type="button" className="icon" aria-label={t("tasks.openWindow")} title={t("tasks.openWindow")} onClick={() => bridge().openTasks()}>
             <Icon name="tasks" />
@@ -484,7 +508,14 @@ export function Panel({ state, opening }: { state: AppState; opening: Opening })
               placeholder={t("panel.textPlaceholder", { shortcut: shortcutLabel(state.settings.shortcut, bridge().platform) })}
             />
           </label>
-          {state.features.files && att.items.length === 0 && <p className="muted hint">{t("panel.attachHint")}</p>}
+          {state.features.files && (
+            <div className="attach-row">
+              <button type="button" onClick={() => void att.pick()}>
+                <Icon name="attach" /> {t("panel.attach")}
+              </button>
+              {att.items.length === 0 && <span className="muted hint">{t("panel.attachHint")}</span>}
+            </div>
+          )}
           <AttachmentBar items={att.items} onRemove={att.remove} t={t} />
           {att.problem && (
             <p className="error" role="alert">

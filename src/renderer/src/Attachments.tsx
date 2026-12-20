@@ -93,6 +93,20 @@ export function useAttachments(t: T, enabled: boolean) {
     [enabled, patch, t],
   );
 
+  /** The system dialog files: bytes come from the main process (null when too big). */
+  const pick = useCallback(async () => {
+    const picked = await bridge().pickFiles();
+    const ok = picked.filter((f) => f.data !== null).map((f) => new File([f.data as unknown as ArrayBuffer], f.name, { type: f.type }));
+    const tooBig = picked.filter((f) => f.data === null);
+    if (tooBig.length) {
+      setItems((l) => [
+        ...l,
+        ...tooBig.map((f): Attached => ({ key: `a${++counter}`, name: f.name, size: f.size, type: f.type, status: "error", error: errorText(t, { code: f.size === 0 ? "fileEmpty" : "fileTooBig", params: { max: String(MAX_ATTACHMENT_BYTES / 1024 / 1024) } }) })),
+      ]);
+    }
+    if (ok.length) await add(ok);
+  }, [add, t]);
+
   const remove = useCallback((key: string) => {
     setItems((list) => {
       const gone = list.find((a) => a.key === key);
@@ -107,6 +121,7 @@ export function useAttachments(t: T, enabled: boolean) {
     items,
     problem,
     add,
+    pick,
     remove,
     clear,
     uploading: items.some((a) => a.status === "uploading"),
