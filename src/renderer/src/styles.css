@@ -31,7 +31,7 @@ body[data-view="octopus"] { background: transparent; overflow: hidden; user-sele
   cursor: pointer;
   touch-action: none;
 }
-.idle .neuro { display: block; width: 100%; height: 100%; filter: drop-shadow(0 4px 8px rgb(4 30 66 / 0.55)); }
+.idle .neuro { display: block; width: 100%; height: 100%; filter: drop-shadow(0 0 1.5px rgb(4 30 66 / 0.95)) drop-shadow(0 0 1.5px rgb(4 30 66 / 0.8)) drop-shadow(0 4px 8px rgb(4 30 66 / 0.55)); }
 .badge {
   position: absolute;
   top: 6px;
@@ -278,7 +278,7 @@ body[data-view="settings"] { background: #f1f6fa; color: #10283a; overflow: hidd
 /* --- small octopus next to a selection --- */
 body[data-view="bubble"] { background: transparent; overflow: hidden; user-select: none; }
 .bubble { display: block; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
-.bubble .neuro { display: block; width: 100%; height: 100%; filter: drop-shadow(0 3px 6px rgb(4 30 66 / 0.6)); transition: transform 0.15s; }
+.bubble .neuro { display: block; width: 100%; height: 100%; filter: drop-shadow(0 0 1.5px rgb(4 30 66 / 0.95)) drop-shadow(0 0 1.5px rgb(4 30 66 / 0.8)) drop-shadow(0 3px 6px rgb(4 30 66 / 0.6)); transition: transform 0.15s; }
 .bubble:hover .neuro { transform: scale(1.08); }
 
 @media (prefers-color-scheme: dark) {

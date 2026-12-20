@@ -230,11 +230,11 @@ export function NeuroOctopus({ mood, className, electrify = false, rgb }: { mood
       const py = (n: Node) => oy + n.y * s;
       ctx.clearRect(0, 0, w, h);
       ctx.globalCompositeOperation = "source-over";
-      ctx.lineWidth = Math.max(1, k * 1.3);
+      ctx.lineWidth = Math.max(1.4, k * 1.8);
       for (const l of links) {
         const na = nodes[l.a]!;
         const nb = nodes[l.b]!;
-        ctx.strokeStyle = `rgba(${accent},${0.2 + Math.min(0.55, (na.glow + nb.glow) * 0.4) + live01 * 0.25})`;
+        ctx.strokeStyle = `rgba(${accent},${0.5 + Math.min(0.45, (na.glow + nb.glow) * 0.4) + live01 * 0.25})`;
         ctx.beginPath();
         ctx.moveTo(px(na), py(na));
         ctx.lineTo(px(nb), py(nb));
@@ -320,7 +320,7 @@ export function NeuroOctopus({ mood, className, electrify = false, rgb }: { mood
       for (const n of nodes) {
         n.glow = Math.max(0, n.glow - dt * 1.6);
         const r = n.r * k * (1 + n.glow * 0.8 + (n.arm >= 0 ? live01 * 0.5 : 0));
-        ctx.fillStyle = `rgba(${accent},${Math.min(1, 0.6 + n.glow * 0.4 + live01 * 0.3)})`;
+        ctx.fillStyle = `rgba(${accent},${Math.min(1, 0.85 + n.glow * 0.4 + live01 * 0.3)})`;
         ctx.beginPath();
         ctx.arc(px(n), py(n), r, 0, Math.PI * 2);
         ctx.fill();
