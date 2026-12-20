@@ -3,6 +3,7 @@ import type { AppState, BridgeError, OpenTask, TaskDetail } from "@shared/types"
 import type { TextKey } from "@shared/i18n";
 import { Icon } from "./Icons";
 import { Rich } from "./Rich";
+import { TaskFormView, initialValues, missingField, valuesToSend, type FormValues } from "./TaskForm";
 import { SeasonLayer } from "./Season";
 import { bridge, errorText, useT, type T } from "./bridge";
 
@@ -26,6 +27,7 @@ function TaskView({ id, state, t, onBack, onDone }: { id: string; state: AppStat
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
+  const [values, setValues] = useState<FormValues>({});
 
   useEffect(() => {
     let alive = true;
@@ -35,7 +37,10 @@ function TaskView({ id, state, t, onBack, onDone }: { id: string; state: AppStat
       .getTask(id)
       .then((r) => {
         if (!alive) return;
-        if (r.ok) setTask(r.value);
+        if (r.ok) {
+          setTask(r.value);
+          setValues(r.value.form ? initialValues(r.value.form) : {});
+        }
         else setError(r.error);
       });
     return () => {
@@ -48,9 +53,19 @@ function TaskView({ id, state, t, onBack, onDone }: { id: string; state: AppStat
     const text = note.trim();
     if (task.kind === "question" && !text) return setProblem(t("tasks.answerRequired"));
     if (decision === "reject" && task.needs_reason && !text) return setProblem(t("tasks.reasonRequired"));
+    // a rejected review needs no data, the other ways send the form
+    const sendForm = task.form && decision !== "reject";
+    if (sendForm && task.form) {
+      const empty = missingField(task.form, values);
+      if (empty) return setProblem(t("panel.required", { label: empty.label }));
+    }
     setBusy(true);
     setProblem("");
-    const r = await bridge().decideTask(task.id, { ...(decision ? { decision } : {}), text });
+    const r = await bridge().decideTask(task.id, {
+      ...(decision ? { decision } : {}),
+      text,
+      ...(sendForm && task.form ? { values: valuesToSend(task.form, values) } : {}),
+    });
     setBusy(false);
     if (!r.ok) return setProblem(errorText(t, r.error));
     setSent(true);
@@ -88,6 +103,11 @@ function TaskView({ id, state, t, onBack, onDone }: { id: string; state: AppStat
         </p>
       </div>
       {task.body ? <Rich markdown={task.body} t={t} /> : null}
+      {task.form && open && !sent && (
+        <div className="decision">
+          <TaskFormView form={task.form} values={values} onChange={setValues} t={t} />
+        </div>
+      )}
       {sent && (
         <p className="note" role="status">
           {t("tasks.sent")}
@@ -108,7 +128,11 @@ function TaskView({ id, state, t, onBack, onDone }: { id: string; state: AppStat
             </p>
           )}
           <div className="actions">
-            {task.kind === "question" ? (
+            {task.kind === "manual" ? (
+              <button type="button" className="primary" disabled={busy} onClick={() => void decide()}>
+                {t("tasks.submit")}
+              </button>
+            ) : task.kind === "question" ? (
               <button type="button" className="primary" disabled={busy} onClick={() => void decide()}>
                 {t("tasks.answer")}
               </button>
@@ -132,6 +156,9 @@ function TaskView({ id, state, t, onBack, onDone }: { id: string; state: AppStat
           <Icon name="back" /> {t("tasks.back")}
         </button>
         <span className="spacer" />
+        <button type="button" onClick={() => bridge().tryPanel()}>
+          <Icon name="paste" /> {t("tasks.prompt")}
+        </button>
         <button type="button" onClick={() => void bridge().openLink(task.url)}>
           <Icon name="open" /> {t("tasks.openXbpm")}
         </button>
@@ -195,9 +222,14 @@ export function TasksWindow({ state }: { state: AppState }) {
         <section aria-label={t("tasks.title")}>
           <div className="task-head row">
             <h2>{t("tasks.title")}</h2>
-            <button type="button" onClick={() => void load()}>
-              {t("tasks.refresh")}
-            </button>
+            <span className="row-buttons">
+              <button type="button" onClick={() => bridge().tryPanel()}>
+                <Icon name="paste" /> {t("tasks.prompt")}
+              </button>
+              <button type="button" onClick={() => void load()}>
+                {t("tasks.refresh")}
+              </button>
+            </span>
           </div>
           {list.status === "loading" && <p className="muted">{t("tasks.loading")}</p>}
           {list.status === "error" && (

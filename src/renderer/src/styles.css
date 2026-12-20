@@ -295,6 +295,8 @@ body[data-view="bubble"] { background: transparent; overflow: hidden; user-selec
   .settings .error { color: var(--danger); }
   .settings .note { color: #f5c451; }
   .keys { background: rgb(0 0 0 / 0.25); border-color: var(--sea-line); }
+  .settings .welcome { background: rgb(127 178 255 / 0.12); border-color: rgb(127 178 255 / 0.4); color: var(--foam); }
+  .settings .ready { background: rgb(54 197 184 / 0.14); border-color: rgb(54 197 184 / 0.5); color: var(--foam); }
 }
 
 /* --- octopus motion (from the XBPM sign in screen) --- */
@@ -495,4 +497,27 @@ button.danger { border-color: var(--danger) !important; color: var(--danger); }
   button:not(.icon):not(.process):not(.run-link):not(.idle):not(.link):not(.bubble):not(.chip-remove):not(.att-x) { background: rgb(16 40 58 / 0.05); }
   .note { color: #8a5a00; }
   .dot { background: var(--foam-muted); }
+}
+
+@media (prefers-color-scheme: dark) {
+  .settings .welcome { background: rgb(127 178 255 / 0.12); border-color: rgb(127 178 255 / 0.4); color: var(--foam); }
+  .settings .ready { background: rgb(54 197 184 / 0.14); border-color: rgb(54 197 184 / 0.5); color: var(--foam); }
+}
+
+/* --- form of a task --- */
+.task-form { display: flex; flex-direction: column; gap: 12px; }
+.task-form .field { display: flex; flex-direction: column; gap: 4px; }
+.task-form .field.inline { flex-direction: row; align-items: center; gap: 8px; }
+.task-form input:not([type="checkbox"]):not([type="radio"]), .task-form select, .task-form textarea { padding: 7px 9px; border-radius: 8px; border: 1px solid var(--sea-line); background: rgb(0 0 0 / 0.25); width: 100%; }
+.task-form .readonly { padding: 7px 9px; border-radius: 8px; background: rgb(255 255 255 / 0.05); white-space: pre-wrap; overflow-wrap: anywhere; }
+.task-form .checks { display: flex; flex-direction: column; gap: 4px; }
+.task-form .rich { font-size: 13px; }
+.form-table { overflow-x: auto; border: 1px solid var(--sea-line); border-radius: 8px; }
+.form-table table { border-collapse: collapse; width: 100%; }
+.form-table th, .form-table td { padding: 6px 10px; text-align: left; border-bottom: 1px solid var(--sea-line); }
+.form-table th { font-size: 12px; color: var(--foam-muted); }
+.row-buttons { display: inline-flex; gap: 8px; }
+@media (prefers-color-scheme: light) {
+  .task-form input:not([type="checkbox"]):not([type="radio"]), .task-form select, .task-form textarea { background: #fff; }
+  .task-form .readonly { background: rgb(16 40 58 / 0.05); }
 }

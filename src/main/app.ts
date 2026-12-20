@@ -60,6 +60,7 @@ import { discover, login } from "./oauth";
 import { BUBBLE, IDLE, PANEL_MIN, clampPoint, defaultIdle, panelFromOctopus, panelNearCursor, type Point, type Rect } from "./placement";
 import { RunTracker } from "./runs";
 import { TaskWatcher, type TaskSource } from "./tasks";
+import { TaskStream } from "./taskstream";
 import { captureSelection } from "./selection";
 import { isOwnPage, isRunLink, normalizeServer, serverCandidates } from "./server";
 import { SettingsStore, SystemVault, defaults } from "./store";
@@ -116,6 +117,7 @@ export class DesktopApp {
   private readonly vault: SystemVault;
   private readonly tracker: RunTracker;
   private readonly tasks: TaskWatcher;
+  private readonly stream: TaskStream;
   private readonly history: History;
   private keyboard: Keyboard | null = null;
   private client: XbpmClient | null = null;
@@ -165,6 +167,10 @@ export class DesktopApp {
       changed: () => this.broadcast(),
       settled: (run) => this.settled(run),
     });
+    this.stream = new TaskStream(
+      () => this.taskSource() as Promise<XbpmClient | null>,
+      () => this.tasks.pollNow(),
+    );
     this.tasks = new TaskWatcher(() => this.taskSource(), {
       changed: () => this.broadcast(),
       arrived: (tasks, first) => this.tasksArrived(tasks, first),
@@ -208,6 +214,7 @@ export class DesktopApp {
     this.quitting = true;
     this.tracker.dispose();
     this.tasks.dispose();
+    this.stream.stop();
     this.mouse.stop();
     this.uia.dispose();
     this.updates.dispose();
@@ -804,6 +811,7 @@ export class DesktopApp {
     this.account = null;
     this.processes = [];
     this.tasks.stop();
+    this.stream.stop();
     if (client) await client.signOut();
     else this.vault.save(null);
     this.broadcast();
@@ -890,8 +898,13 @@ export class DesktopApp {
 
   /** Polls tasks while someone is signed in and the notifications are on (started again after each sign in). */
   private watchTasks(): void {
-    if (this.store.get().taskNotify && this.vault.load()) this.tasks.start();
-    else this.tasks.stop();
+    if (this.store.get().taskNotify && this.vault.load()) {
+      this.tasks.start();
+      this.stream.start();
+    } else {
+      this.tasks.stop();
+      this.stream.stop();
+    }
   }
 
   /** The client, or null when nobody is signed in (polling stops). Other errors are retried on the next tick. */
@@ -1177,6 +1190,7 @@ export class DesktopApp {
     handle(CH.taskDecide, (id: string, d: TaskDecision) =>
       this.decideTask(str(id, 64), {
         text: str(d?.text),
+        ...(d?.values && typeof d.values === "object" && !Array.isArray(d.values) ? { values: d.values } : {}),
         ...(d?.decision === "approve" || d?.decision === "reject" ? { decision: d.decision } : {}),
       }),
     );

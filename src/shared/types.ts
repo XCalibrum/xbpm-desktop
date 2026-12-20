@@ -169,6 +169,35 @@ export interface OpenTask {
   url: string;
 }
 
+/** A field of the form of a task (the server sends only what the app can show). */
+export interface TaskField {
+  key: string;
+  label: string;
+  type: string;
+  required: boolean;
+  help: string;
+  /** False: shown, not changed (a read only form, a locked field, a result). */
+  editable: boolean;
+  options?: FieldOption[];
+  min?: number | null;
+  max?: number | null;
+  step_by?: number | null;
+  unit?: string;
+  date_format?: "date" | "datetime" | "time";
+  max_length?: number | null;
+  columns?: { key: string; label: string }[];
+  select?: "none" | "one" | "many";
+  /** `info` fields: Markdown text. */
+  text?: string;
+}
+
+export interface TaskForm {
+  fields: TaskField[];
+  /** Values the form starts with (table: the rows to choose from). */
+  values: Record<string, unknown>;
+  read_only: boolean;
+}
+
 /** One task with its content (Markdown) and what the person may do with it here. */
 export interface TaskDetail extends OpenTask {
   body: string;
@@ -180,11 +209,15 @@ export interface TaskDetail extends OpenTask {
   /** Rejecting needs a reason. */
   needs_reason: boolean;
   assistant: string | null;
+  /** Form to fill in, null for a task without one (or with a field only XBPM can show). */
+  form: TaskForm | null;
 }
 
 export interface TaskDecision {
   decision?: "approve" | "reject";
   text: string;
+  /** Values of the form, a table as the numbers of the chosen rows. */
+  values?: Record<string, unknown>;
 }
 
 /** A file or image attached to a prompt, uploaded to XBPM as soon as it is added. */

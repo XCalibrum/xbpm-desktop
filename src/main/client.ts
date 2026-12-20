@@ -146,6 +146,18 @@ export class XbpmClient {
     return (await this.request<{ items: OpenTask[] }>("GET", "/tasks")).items;
   }
 
+  /** The stream of changes of the open tasks (SSE). The caller aborts it with the signal. */
+  async openStream(path: string, signal: AbortSignal): Promise<Response> {
+    const open = (token: string) =>
+      this.fetchFn(`${this.base}${path}`, { headers: { Authorization: `Bearer ${token}`, Accept: "text/event-stream" }, signal });
+    let res = await open(await this.token());
+    if (res.status === 401) {
+      this.access = null;
+      res = await open(await this.renew());
+    }
+    return res;
+  }
+
   /** One task with its content in Markdown (needs the tasks feature turned on in XBPM). */
   task(id: string): Promise<TaskDetail> {
     return this.request<TaskDetail>("GET", `/tasks/${encodeURIComponent(id)}`);

@@ -23,6 +23,7 @@ const TASK: TaskDetail = {
   allow_reject: true,
   needs_reason: true,
   assistant: null,
+  form: null,
 };
 
 describe("Markdown of a task", () => {
@@ -104,7 +105,7 @@ describe("tasks window", () => {
   it("sends a form task and one that others decide to XBPM", async () => {
     const fake = await open({ ...TASK, kind: "manual", inline: false });
     await userEvent.click(await screen.findByRole("button", { name: /Zatwierdź ofertę/ }));
-    expect(await screen.findByText(/formularz do wypełnienia/)).toBeInTheDocument();
+    expect(await screen.findByText(/tylko w XBPM/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Zatwierdź" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: /Otwórz w XBPM/ }));
     expect(fake.bridge.openLink).toHaveBeenCalledWith(TASK.url);
@@ -251,5 +252,57 @@ describe("prompt, theme, language and season", () => {
     const off = render(<App view="settings" />);
     await screen.findByRole("tablist");
     expect(off.container.querySelector("canvas[data-season]")).toBeNull();
+  });
+});
+
+describe("form of a task and the way back to the prompt", () => {
+  const FORM_TASK: TaskDetail = {
+    ...TASK,
+    kind: "manual",
+    title: "Wypełnij dane",
+    body: "",
+    needs_reason: false,
+    form: {
+      read_only: false,
+      values: { poz: [{ nazwa: "A" }, { nazwa: "B" }], kwota: 5 },
+      fields: [
+        { key: "kwota", label: "Kwota", type: "number", required: true, help: "", editable: true },
+        { key: "dzial", label: "Dział", type: "choice", required: true, help: "", editable: true, options: [{ key: "it", label: "IT" }, { key: "hr", label: "Kadry" }] },
+        { key: "poz", label: "Pozycje", type: "table", required: true, help: "", editable: true, select: "many", columns: [{ key: "nazwa", label: "Nazwa" }] },
+      ],
+    },
+  };
+
+  const openForm = async () => {
+    const fake = installBridge(makeState({ features: { tasks: true, files: false } }));
+    fake.bridge.listTasks.mockResolvedValue({ ok: true, value: [FORM_TASK] });
+    fake.bridge.getTask.mockResolvedValue({ ok: true, value: FORM_TASK });
+    render(<App view="tasks" />);
+    await userEvent.click(await screen.findByRole("button", { name: /Wypełnij dane/ }));
+    return fake;
+  };
+
+  it("fills in a form in the app and sends the values, a table as row numbers", async () => {
+    const fake = await openForm();
+    expect(await screen.findByLabelText(/Kwota/)).toHaveValue(5);
+    await userEvent.click(screen.getByRole("button", { name: "Wyślij" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Uzupełnij pole „Dział”");
+    await userEvent.selectOptions(screen.getByLabelText(/Dział/), "it");
+    await userEvent.click(screen.getByRole("button", { name: "Wyślij" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Uzupełnij pole „Pozycje”");
+    await userEvent.clear(screen.getByLabelText(/Kwota/));
+    await userEvent.type(screen.getByLabelText(/Kwota/), "7");
+    await userEvent.click(screen.getByRole("checkbox", { name: "Pozycje 2" }));
+    await userEvent.click(screen.getByRole("button", { name: "Wyślij" }));
+    await waitFor(() => expect(fake.bridge.decideTask).toHaveBeenCalledWith("t1", { text: "", values: { kwota: 7, dzial: "it", poz: [1] } }));
+  });
+
+  it("has a way back to the prompt from the list and from a task", async () => {
+    const fake = await openForm();
+    await userEvent.click(screen.getByRole("button", { name: /Polecenie/ }));
+    expect(fake.bridge.tryPanel).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole("button", { name: /Wróć do listy/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Polecenie/ }));
+    expect(fake.bridge.tryPanel).toHaveBeenCalledTimes(2);
   });
 });
