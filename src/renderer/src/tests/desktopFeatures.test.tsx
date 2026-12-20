@@ -84,7 +84,7 @@ describe("tasks window", () => {
     await userEvent.type(screen.getByRole("textbox"), "Zła kwota");
     await userEvent.click(screen.getByRole("button", { name: "Odrzuć" }));
     await waitFor(() => expect(fake.bridge.decideTask).toHaveBeenCalledWith("t1", { decision: "reject", text: "Zła kwota" }));
-    expect(await screen.findByText(/Decyzja poszła do XBPM/)).toBeInTheDocument();
+    expect(await screen.findByText(/Decyzja wysłana/)).toBeInTheDocument();
   });
 
   it("approves without comments", async () => {
