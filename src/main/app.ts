@@ -192,10 +192,9 @@ export class DesktopApp {
     };
   }
 
-  private icon() {
-    const ico = nativeImage.createFromPath(join(this.resources, process.platform === "win32" ? "icon.ico" : "icon.png"));
-    // fall back to the PNG when the .ico cannot be decoded (the taskbar would show the Electron logo)
-    return ico.isEmpty() ? nativeImage.createFromPath(join(this.resources, "icon.png")) : ico;
+  /** A file path, not a decoded image: Windows then takes every size from the .ico for the title bar and the task bar. */
+  private icon(): string {
+    return join(this.resources, process.platform === "win32" ? "icon.ico" : "icon.png");
   }
 
   private idlePoint(): Point {

@@ -1,7 +1,7 @@
 import { build, place } from "../src/renderer/src/NeuroOctopus";
 
 /** The neural octopus as a static SVG (input of `scripts/icons.cjs`): `line` and `dot` scale the stroke and the nodes. */
-export function neuroSvg(line: number, dot: number, maxLevel = 99): string {
+export function neuroSvg(line: number, dot: number, maxLevel = 99, tile = false): string {
   const built = build();
   const nodes = built.nodes;
   const links = built.links.filter((l) => nodes[l.a]!.level <= maxLevel && nodes[l.b]!.level <= maxLevel);
@@ -22,5 +22,8 @@ export function neuroSvg(line: number, dot: number, maxLevel = 99): string {
     .map((n) => `<circle cx="${n.x * S}" cy="${n.y * S}" r="${(n.r > 5 ? 5 : n.r > 2.5 ? 2.6 : 2) * dot}"/>`)
     .join("");
   const eyes = shown.filter((n) => n.r > 5).map((n) => `<circle cx="${n.x * S + 1}" cy="${n.y * S + 1}" r="${2.2 * dot}" fill="#e8f4fb"/>`).join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vx} ${vy} ${side} ${side}"><g stroke="${teal}" stroke-width="${line}" stroke-linecap="round" opacity="0.8">${lines}</g><g fill="${teal}">${dots}</g>${eyes}</svg>`;
+  const mesh = `<g stroke="${teal}" stroke-width="${line}" stroke-linecap="round" opacity="${tile ? 1 : 0.8}">${lines}</g><g fill="${teal}">${dots}</g>${eyes}`;
+  if (!tile) return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vx} ${vy} ${side} ${side}">${mesh}</svg>`;
+  // on a dark rounded tile the fine mesh stays readable on light title bars and task bars
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d4263"/><stop offset="1" stop-color="#06283d"/></linearGradient></defs><rect width="100" height="100" rx="22" fill="url(#g)"/><svg x="6" y="6" width="88" height="88" viewBox="${vx} ${vy} ${side} ${side}">${mesh}</svg></svg>`;
 }
