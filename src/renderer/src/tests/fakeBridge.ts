@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 import type { XbpmBridge } from "@shared/bridge";
-import type { Account, AppState, AssetResult, AttachmentRef, Capture, ChannelProcess, HistoryEntry, OpenTask, Result, StartRequest, TaskDecision, TaskDetail, TrackedRun } from "@shared/types";
+import type { Account, AppState, AssetResult, AttachmentRef, Capture, ChannelProcess, Chat, ChatAgent, ChatBrief, ChatEvent, ChatMessage, ChatQuery, HistoryEntry, OpenTask, Page, Result, StartRequest, TaskDecision, TaskDetail, TrackedRun } from "@shared/types";
 import type { PickedFile, UploadRequest } from "@shared/bridge";
 import { DEFAULT_SHORTCUT } from "@shared/accelerator";
 
@@ -86,6 +86,7 @@ export function installBridge(state: AppState) {
   const captureListeners = new Set<(c: Capture) => void>();
   const runListeners = new Set<(id: string) => void>();
   const taskListeners = new Set<(id: string) => void>();
+  const chatListeners = new Set<(e: ChatEvent) => void>();
   const bridge = {
     platform: "win32",
     getState: vi.fn(async () => current),
@@ -130,6 +131,17 @@ export function installBridge(state: AppState) {
     closeTasks: vi.fn(),
     pinPanel: vi.fn((_pinned: boolean) => {}),
     pickFiles: vi.fn(async (): Promise<PickedFile[]> => []),
+    listAgents: vi.fn(async (_q: string, _offset: number): Promise<Result<Page<ChatAgent>>> => ({ ok: true, value: { items: [], total: 0 } })),
+    openChat: vi.fn((_agentId: string, _name: string) => {}),
+    listChats: vi.fn(async (_query: ChatQuery): Promise<Result<Page<ChatBrief>>> => ({ ok: true, value: { items: [], total: 0 } })),
+    startChat: vi.fn(async (_agentId: string): Promise<Result<Chat>> => ({ ok: false, error: { code: "http", params: { status: "404" } } })),
+    getChat: vi.fn(async (_id: string): Promise<Result<Chat>> => ({ ok: false, error: { code: "http", params: { status: "404" } } })),
+    sendChat: vi.fn(async (_id: string, _text: string, _files: string[]): Promise<Result<ChatMessage>> => ({ ok: false, error: { code: "http", params: { status: "404" } } })),
+    cancelChat: vi.fn(async (_id: string): Promise<Result<null>> => ({ ok: true, value: null })),
+    updateChat: vi.fn(async (_id: string, _patch: { title?: string; favorite?: boolean }): Promise<Result<ChatBrief>> => ({ ok: false, error: { code: "http", params: { status: "404" } } })),
+    deleteChat: vi.fn(async (_id: string): Promise<Result<null>> => ({ ok: true, value: null })),
+    watchChat: vi.fn((_chatId: string, _runId: string) => {}),
+    onChatEvent: (cb: (e: ChatEvent) => void) => (chatListeners.add(cb), () => chatListeners.delete(cb)),
     upload: vi.fn(async (f: UploadRequest): Promise<Result<AttachmentRef>> => ({ ok: true, value: { id: "f1", name: f.name, content_type: f.type, size: f.data.length } })),
   } satisfies XbpmBridge;
   window.xbpm = bridge;
@@ -144,6 +156,9 @@ export function installBridge(state: AppState) {
     },
     showRun(id: string) {
       runListeners.forEach((cb) => cb(id));
+    },
+    chatEvent(e: ChatEvent) {
+      chatListeners.forEach((cb) => cb(e));
     },
   };
 }

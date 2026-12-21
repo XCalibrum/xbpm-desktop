@@ -13,6 +13,11 @@ const PATHS = {
   pin: "M9 4h6l-1 6 3 3v2H7v-2l3-3zM12 15v6",
   attach: "M20 11.5l-8 8a5 5 0 0 1-7-7l8.5-8.5a3.5 3.5 0 0 1 5 5L10 17.5a2 2 0 0 1-3-3l7.5-7.5",
   play: "M8 5l11 7-11 7z",
+  agents: "M12 3a6 6 0 0 0-6 6v2a6 6 0 0 0 12 0V9a6 6 0 0 0-6-6ZM9.5 10h.01M14.5 10h.01M7 15l-2 5M17 15l2 5M10 16l-.5 4.5M14 16l.5 4.5",
+  star: "M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.9l-5.3 2.7 1-5.8-4.2-4.1 5.9-.9z",
+  stop: "M7 7h10v10H7z",
+  plus: "M12 5v14M5 12h14",
+  send: "M4 12l16-8-6 16-3-7z",
 } as const;
 
 export type IconName = keyof typeof PATHS;

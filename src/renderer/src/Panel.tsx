@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent } from "react";
 import { label as shortcutLabel } from "@shared/accelerator";
 import { TERMINAL, type AppState, type BridgeError, type ChannelProcess, type HistoryEntry, type ProcessField, type TrackedRun } from "@shared/types";
+import { AgentsView } from "./Agents";
 import { AttachmentBar, filesOf, useAttachments } from "./Attachments";
 import { Icon, IconButton } from "./Icons";
 import { NeuroOctopus } from "./NeuroOctopus";
@@ -9,7 +10,7 @@ import type { Opening } from "./OctopusWindow";
 import type { TextKey } from "@shared/i18n";
 import { bridge, errorText, useT, type T } from "./bridge";
 
-type View = { kind: "list" } | { kind: "form"; process: ChannelProcess } | { kind: "run"; runId: string } | { kind: "background" } | { kind: "history" };
+type View = { kind: "list" } | { kind: "form"; process: ChannelProcess } | { kind: "run"; runId: string } | { kind: "background" } | { kind: "history" } | { kind: "agents" };
 
 type Loaded = { status: "loading" } | { status: "ready"; items: ChannelProcess[] } | { status: "error"; error: BridgeError };
 
@@ -443,6 +444,18 @@ export function Panel({ state, opening }: { state: AppState; opening: Opening })
             {state.tasks.count > 0 && <span className="badge-count">{state.tasks.count}</span>}
           </button>
         )}
+        {state.features.agents && (
+          <button
+            type="button"
+            className={view.kind === "agents" ? "icon pinned" : "icon"}
+            aria-pressed={view.kind === "agents"}
+            aria-label={t("agents.open")}
+            title={t("agents.open")}
+            onClick={() => setView(view.kind === "agents" ? { kind: "list" } : { kind: "agents" })}
+          >
+            <Icon name="agents" />
+          </button>
+        )}
         <button type="button" className="icon" aria-label={t("panel.history")} title={t("panel.history")} onClick={() => setView(view.kind === "history" ? { kind: "list" } : { kind: "history" })}>
           <Icon name="history" />
         </button>
@@ -463,6 +476,8 @@ export function Panel({ state, opening }: { state: AppState; opening: Opening })
         </section>
       ) : view.kind === "run" && shown ? (
         <RunView run={shown} t={t} onBack={() => setView({ kind: "list" })} />
+      ) : view.kind === "agents" && state.features.agents ? (
+        <AgentsView t={t} onBack={() => setView({ kind: "list" })} />
       ) : view.kind === "history" ? (
         <HistoryView state={state} t={t} onBack={() => setView({ kind: "list" })} />
       ) : view.kind === "background" ? (

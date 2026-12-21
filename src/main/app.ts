@@ -34,7 +34,14 @@ import {
   type AppState,
   type AssetResult,
   type AttachmentRef,
+  type Chat,
+  type ChatAgent,
+  type ChatBrief,
+  type ChatEvent,
+  type ChatMessage,
+  type ChatQuery,
   type Features,
+  type Page,
   type TaskDecision,
   type TaskDetail,
   type Capture,
@@ -50,6 +57,7 @@ import {
 } from "@shared/types";
 import { appId } from "./appId";
 import { MAX_ASSET_BYTES, isImageType, planAsset, toDataUri } from "./assets";
+import { ChatStreams } from "./chats";
 import { XbpmClient } from "./client";
 import { electronClip } from "./clip";
 import { AppError, toBridge } from "./errors";
@@ -119,6 +127,9 @@ export class DesktopApp {
   private readonly tasks: TaskWatcher;
   private readonly stream: TaskStream;
   private readonly history: History;
+  private readonly chats: ChatStreams;
+  /** One chat window per agent. */
+  private readonly chatWins = new Map<string, BrowserWindow>();
   private keyboard: Keyboard | null = null;
   private client: XbpmClient | null = null;
   private clientFor = "";
@@ -171,6 +182,16 @@ export class DesktopApp {
       () => this.taskSource() as Promise<XbpmClient | null>,
       () => this.tasks.pollNow(),
     );
+    this.chats = new ChatStreams(
+      async () => {
+        try {
+          return await this.ensureClient();
+        } catch {
+          return null;
+        }
+      },
+      (event) => this.chatEvent(event),
+    );
     this.tasks = new TaskWatcher(() => this.taskSource(), {
       changed: () => this.broadcast(),
       arrived: (tasks, first) => this.tasksArrived(tasks, first),
@@ -215,6 +236,7 @@ export class DesktopApp {
     this.tracker.dispose();
     this.tasks.dispose();
     this.stream.stop();
+    this.chats.stopAll();
     this.mouse.stop();
     this.uia.dispose();
     this.updates.dispose();
@@ -335,7 +357,54 @@ export class DesktopApp {
 
   /** What the administrator turned on for this app. Nothing until XBPM says so. */
   private features(): Features {
-    return this.account?.features ?? NO_FEATURES;
+    // an older XBPM does not know every feature: the missing ones are off
+    return { ...NO_FEATURES, ...(this.account?.features ?? {}) };
+  }
+
+  /**
+   * The chat window of an agent (opened from the Agents tab of the panel). One window per agent: opening it again
+   * brings the window to the front. Works only when the administrator turned chats with agents on.
+   */
+  openChat(agentId: string, name = ""): void {
+    if (!this.features().agents || !agentId) return;
+    const existing = this.chatWins.get(agentId);
+    if (existing && !existing.isDestroyed()) {
+      if (existing.isMinimized()) existing.restore();
+      existing.show();
+      existing.focus();
+      return;
+    }
+    this.closePanel();
+    const win = new BrowserWindow({
+      width: 820,
+      height: 760,
+      minWidth: 480,
+      minHeight: 420,
+      show: false,
+      autoHideMenuBar: true,
+      title: `${this.t("app.name")}: ${this.t("chat.title")}`,
+      icon: this.icon(),
+      webPreferences: this.webPreferences(),
+    });
+    win.setMenu(null);
+    win.setIcon(this.icon());
+    if (process.platform === "win32") win.setAppDetails({ appId: appId(), appIconPath: this.icon(), appIconIndex: 0 });
+    win.once("ready-to-show", () => win.show());
+    win.on("closed", () => {
+      if (this.chatWins.get(agentId) === win) this.chatWins.delete(agentId);
+    });
+    // links in an answer never navigate this window
+    win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    win.webContents.on("will-navigate", (e) => e.preventDefault());
+    this.load(win, `chat?${new URLSearchParams({ agent: agentId, name }).toString()}`);
+    this.chatWins.set(agentId, win);
+  }
+
+  /** A piece of an answer goes to the chat windows (each shows only its own chat). */
+  private chatEvent(event: ChatEvent): void {
+    for (const win of this.chatWins.values()) {
+      if (!win.isDestroyed()) win.webContents.send(CH.chatEvent, event);
+    }
   }
 
   /** The window with the tasks of the person: a list, a task with its content and the buttons to decide. */
@@ -815,6 +884,8 @@ export class DesktopApp {
     this.processes = [];
     this.tasks.stop();
     this.stream.stop();
+    this.chats.stopAll();
+    for (const win of this.chatWins.values()) if (!win.isDestroyed()) win.close();
     if (client) await client.signOut();
     else this.vault.save(null);
     this.broadcast();
@@ -1044,11 +1115,13 @@ export class DesktopApp {
   }
 
   /** Files from the system dialog, read here. The panel is the parent, so it stays open (no close on blur meanwhile). */
-  private async pickFiles(): Promise<PickedFile[]> {
+  private async pickFiles(parent: BrowserWindow | null = null): Promise<PickedFile[]> {
     if (!this.features().files || this.dialogOpen) return [];
     this.dialogOpen = true;
+    // a chat window asks for its own dialog, the panel for one over the octopus
+    const owner = parent && parent !== this.octo && !parent.isDestroyed() ? parent : null;
     try {
-      const picked = await dialog.showOpenDialog(this.octo, { properties: ["openFile", "multiSelections"] });
+      const picked = await dialog.showOpenDialog(owner ?? this.octo, { properties: ["openFile", "multiSelections"] });
       if (picked.canceled) return [];
       const out: PickedFile[] = [];
       for (const path of picked.filePaths.slice(0, 10)) {
@@ -1062,11 +1135,77 @@ export class DesktopApp {
       return [];
     } finally {
       this.dialogOpen = false;
-      if (this.mode === "panel" && !this.octo.isDestroyed()) {
+      if (!owner && this.mode === "panel" && !this.octo.isDestroyed()) {
         this.octo.show();
         this.octo.focus();
       }
     }
+  }
+
+  // --- chats with agents -----------------------------------------------------------------------------------
+
+  /** Runs a call of the chat windows: signed in, agents turned on by the administrator. */
+  private async withChats<T>(fn: (client: XbpmClient) => Promise<T>): Promise<Result<T>> {
+    try {
+      const client = await this.ensureClient();
+      await this.refreshFeatures(client);
+      if (!this.features().agents) throw new AppError("agentsOff");
+      return ok(await fn(client));
+    } catch (err) {
+      if (err instanceof AppError && err.code === "signedOut") {
+        this.account = null;
+        this.broadcast();
+      }
+      return fail(err);
+    }
+  }
+
+  private listAgents(q: string, offset: number): Promise<Result<Page<ChatAgent>>> {
+    return this.withChats((c) => c.agents(q, offset));
+  }
+
+  private listChats(query: ChatQuery): Promise<Result<Page<ChatBrief>>> {
+    return this.withChats((c) => c.chats(query));
+  }
+
+  private startChat(agentId: string): Promise<Result<Chat>> {
+    return this.withChats((c) => c.startChat(agentId));
+  }
+
+  private getChat(id: string): Promise<Result<Chat>> {
+    return this.withChats(async (c) => {
+      const chat = await c.chat(id);
+      // an answer still being written (opened from the history or after the window was closed) is followed again
+      if (chat.active_run_id) void this.chats.watch(chat.id, chat.active_run_id);
+      return chat;
+    });
+  }
+
+  private sendChat(id: string, text: string, files: string[]): Promise<Result<ChatMessage>> {
+    return this.withChats(async (c) => {
+      if (files.length && !this.features().files) throw new AppError("filesOff");
+      const message = await c.sendMessage(id, text, files);
+      void this.chats.watch(id, message.id);
+      return message;
+    });
+  }
+
+  private cancelChat(id: string): Promise<Result<null>> {
+    return this.withChats(async (c) => {
+      await c.cancelChat(id);
+      return null;
+    });
+  }
+
+  private updateChat(id: string, patch: { title?: string; favorite?: boolean }): Promise<Result<ChatBrief>> {
+    return this.withChats((c) => c.updateChat(id, patch));
+  }
+
+  private deleteChat(id: string): Promise<Result<null>> {
+    return this.withChats(async (c) => {
+      await c.deleteChat(id);
+      return null;
+    });
   }
 
   private async upload(file: UploadRequest): Promise<Result<AttachmentRef>> {
@@ -1205,7 +1344,32 @@ export class DesktopApp {
     handle(CH.openLink, (url: string) => this.openTaskLink(str(url, 2000)));
     handle(CH.asset, (src: string) => this.asset(str(src, 8_000_000)));
     handle(CH.upload, (file: UploadRequest) => this.upload(file));
-    handle(CH.pickFiles, () => this.pickFiles());
+    ipcMain.handle(CH.pickFiles, (e) => {
+      if (!this.trusted(e)) throw new Error("untrusted sender");
+      return this.pickFiles(BrowserWindow.fromWebContents(e.sender));
+    });
+    handle(CH.agentsList, (q: string, offset: number) => this.listAgents(str(q, 100), Number.isInteger(offset) && offset >= 0 ? offset : 0));
+    handle(CH.chatList, (query: ChatQuery) =>
+      this.listChats({
+        agentId: str(query?.agentId, 36) || undefined,
+        q: str(query?.q, 100),
+        favorite: query?.favorite === true,
+        offset: Number.isInteger(query?.offset) && (query?.offset ?? 0) >= 0 ? query.offset : 0,
+      }),
+    );
+    handle(CH.chatStart, (agentId: string) => this.startChat(str(agentId, 36)));
+    handle(CH.chatGet, (id: string) => this.getChat(str(id, 36)));
+    handle(CH.chatSend, (id: string, text: string, files: unknown) =>
+      this.sendChat(str(id, 36), str(text, 100_000), Array.isArray(files) ? files.slice(0, 10).map((f) => str(f, 64)).filter(Boolean) : []),
+    );
+    handle(CH.chatCancel, (id: string) => this.cancelChat(str(id, 36)));
+    handle(CH.chatUpdate, (id: string, patch: { title?: unknown; favorite?: unknown }) =>
+      this.updateChat(str(id, 36), {
+        ...(typeof patch?.title === "string" ? { title: patch.title.slice(0, 200) } : {}),
+        ...(typeof patch?.favorite === "boolean" ? { favorite: patch.favorite } : {}),
+      }),
+    );
+    handle(CH.chatDelete, (id: string) => this.deleteChat(str(id, 36)));
     handle(CH.history, () => this.history.list());
     handle(CH.historyRemove, (id: string) => this.history.remove(str(id, 64)));
     handle(CH.historyClear, () => this.history.clear());
@@ -1238,6 +1402,12 @@ export class DesktopApp {
       this.hideBubble();
       this.source = null;
       this.showPanel({ text: "", fromSelection: false }, "octopus");
+    });
+    on(CH.chatOpen, (agentId: unknown, name: unknown) => this.openChat(str(agentId, 36), str(name, 120)));
+    on(CH.chatWatch, (chatId: unknown, runId: unknown) => {
+      const chat = str(chatId, 36);
+      const run = str(runId, 36);
+      if (chat && run) void this.chats.watch(chat, run);
     });
     on(CH.taskOpen, (id?: string) => this.openTasks(typeof id === "string" ? id.slice(0, 64) : undefined));
     on(CH.tasksToPrompt, () => {

@@ -1,4 +1,4 @@
-import type { Account, AppState, AssetResult, AttachmentRef, Capture, ChannelProcess, HistoryEntry, OpenTask, Result, Settings, StartRequest, TaskDecision, TaskDetail, TrackedRun } from "./types";
+import type { Account, AppState, AssetResult, AttachmentRef, Capture, ChannelProcess, Chat, ChatAgent, ChatBrief, ChatEvent, ChatMessage, ChatQuery, HistoryEntry, OpenTask, Page, Result, Settings, StartRequest, TaskDecision, TaskDetail, TrackedRun } from "./types";
 
 /** IPC channel names. Every invoke handler checks that the call comes from one of the app's own pages. */
 export const CH = {
@@ -45,6 +45,17 @@ export const CH = {
   pinPanel: "panel:pin",
   pickFiles: "files:pick",
   tasksToPrompt: "tasks:to-prompt",
+  agentsList: "agents:list",
+  chatOpen: "chat:open",
+  chatList: "chat:list",
+  chatStart: "chat:start",
+  chatGet: "chat:get",
+  chatSend: "chat:send",
+  chatCancel: "chat:cancel",
+  chatUpdate: "chat:update",
+  chatDelete: "chat:delete",
+  chatWatch: "chat:watch",
+  chatEvent: "chat-event",
 } as const;
 
 /** A file chosen in the system dialog. `data` is null when it is over the size limit (only the name and size are known). */
@@ -124,4 +135,21 @@ export interface XbpmBridge {
   closeTasks(): void;
   /** Asks for files in the system dialog (the panel stays open meanwhile). */
   pickFiles(): Promise<PickedFile[]>;
+  /** Agents the person may chat with (needs the agents feature), one page. */
+  listAgents(q: string, offset: number): Promise<Result<Page<ChatAgent>>>;
+  /** Opens the chat window of an agent (one window per agent). The name is shown until the agent is loaded. */
+  openChat(agentId: string, name: string): void;
+  /** Earlier chats, with one agent or with all of them. */
+  listChats(query: ChatQuery): Promise<Result<Page<ChatBrief>>>;
+  startChat(agentId: string): Promise<Result<Chat>>;
+  getChat(id: string): Promise<Result<Chat>>;
+  /** Sends a message. The answer comes as `onChatEvent` events. */
+  sendChat(id: string, text: string, files: string[]): Promise<Result<ChatMessage>>;
+  /** Stops the answer being written. */
+  cancelChat(id: string): Promise<Result<null>>;
+  updateChat(id: string, patch: { title?: string; favorite?: boolean }): Promise<Result<ChatBrief>>;
+  deleteChat(id: string): Promise<Result<null>>;
+  /** Follows an answer still being written (a chat opened from the history). */
+  watchChat(chatId: string, runId: string): void;
+  onChatEvent(cb: (event: ChatEvent) => void): () => void;
 }

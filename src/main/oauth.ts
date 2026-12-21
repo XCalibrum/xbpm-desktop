@@ -16,7 +16,7 @@ export const SCOPES = "processes.read runs.start runs.read";
 /** Asked for only when the server offers it (an older XBPM refuses an unknown scope). */
 export const TASKS_SCOPE = "tasks.read";
 /** Approving and rejecting tasks, attaching files to a prompt: asked for together with `tasks.read`, when XBPM knows them. */
-export const EXTRA_SCOPES = ["tasks.decide", "files.write"] as const;
+export const EXTRA_SCOPES = ["tasks.decide", "files.write", "agents.chat"] as const;
 export const LOGIN_TIMEOUT_MS = 5 * 60_000;
 const TOKEN_PATH = "/api/ext/oauth/token";
 

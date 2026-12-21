@@ -67,9 +67,11 @@ export interface Features {
   tasks: boolean;
   /** Files and images can be attached to a prompt. */
   files: boolean;
+  /** Chats with the agents made available in the desktop app (missing on an older XBPM). */
+  agents?: boolean;
 }
 
-export const NO_FEATURES: Features = { tasks: false, files: false };
+export const NO_FEATURES: Features = { tasks: false, files: false, agents: false };
 
 export interface Account {
   username: string;
@@ -286,3 +288,70 @@ export interface BridgeError {
 export type Result<T> = { ok: true; value: T } | { ok: false; error: BridgeError };
 
 export const TERMINAL: ReadonlySet<string> = new Set(["succeeded", "failed", "cancelled"]);
+
+/** An agent the person may chat with in the app (XBPM: agent with "Available in the desktop app"). */
+export interface ChatAgent {
+  id: string;
+  name: string;
+  role: string;
+  description: string;
+  avatar: { color: string; variant: number };
+  /** Name of the person's own folder the agent lies in, null otherwise. */
+  folder: string | null;
+}
+
+/** One page of a list from XBPM. */
+export interface Page<T> {
+  items: T[];
+  total: number;
+}
+
+/** A message of the person with the answer of the agent. */
+export interface ChatMessage {
+  id: string;
+  status: RunStatus;
+  text: string;
+  /** Names of the files sent with the message. */
+  attachments: string[];
+  /** The answer in Markdown (empty while the agent works). */
+  answer: string;
+  error: string | null;
+  created_at: string | null;
+  finished_at: string | null;
+}
+
+/** A chat on the list of the history. */
+export interface ChatBrief {
+  id: string;
+  agent_id: string;
+  agent_name: string;
+  title: string;
+  favorite: boolean;
+  tags: string[];
+  created_at: string;
+  updated_at: string;
+}
+
+/** A chat with its messages. `active_run_id` is the answer still being written. */
+export interface Chat extends ChatBrief {
+  agent: ChatAgent;
+  messages: ChatMessage[];
+  active_run_id: string | null;
+  /** The agent reads files (files can be attached when the administrator turned files on). */
+  can_attach: boolean;
+}
+
+/** What the chat windows hear while an answer is written: text pieces, tools used, the end. */
+export type ChatEvent =
+  | { chatId: string; runId: string; kind: "text"; text: string }
+  | { chatId: string; runId: string; kind: "tool"; name: string }
+  | { chatId: string; runId: string; kind: "done"; message: ChatMessage }
+  | { chatId: string; runId: string; kind: "lost" };
+
+/** The question for the list of chats: one agent or all, a text to look for, the page. */
+export interface ChatQuery {
+  agentId?: string;
+  q?: string;
+  favorite?: boolean;
+  offset?: number;
+}

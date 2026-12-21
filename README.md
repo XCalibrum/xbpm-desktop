@@ -21,9 +21,9 @@ result back: copy it, or paste it over the selection.
    The app asks XBPM for your open tasks once a minute (and right after the computer wakes up), so it works the
    same when XBPM is reached directly and through the bridge. Turn it off in Settings, Account tab.
 
-### Tasks and files (turned on by the XBPM administrator)
+### Tasks, files and agents (turned on by the XBPM administrator)
 
-In XBPM, Settings, System, External apps, Desktop, the administrator can turn on two things (both off by default).
+In XBPM, Settings, System, External apps, Desktop, the administrator can turn on three things (all off by default).
 After turning them on, sign in to the app again, because they need new consent.
 
 - **Tasks in the app.** The octopus panel gets a Tasks button with a count, and a notification opens the task in the
@@ -34,6 +34,12 @@ After turning them on, sign in to the app again, because they need new consent.
 - **Files and images in the prompt.** Paste (`Ctrl+V`) a screenshot, an image or files copied in the file manager
   into the text field of the panel. Each is uploaded at once (up to 10 files of 10 MB) and goes to the agent with the
   run, in its working directory (the agent reads them when it has the file reading skill).
+- **Chats with agents.** The panel gets an Agents tab: find an agent (the list is searched in XBPM) and click it to
+  open its chat window. The answer appears as the agent writes it (formatted like a task), it can be stopped, a new
+  chat starts with one click and the history lists earlier chats with the agent (search, starred only) to open and
+  continue. These are the same chats as in XBPM. Only agents with *Available in the desktop app* switched on, which
+  you may use in XBPM, are listed. With files turned on and an agent that reads files, files can be pasted, dropped
+  or attached to a message.
 
 The app talks only to your XBPM server, through the public API `/api/ext/v1`. No telemetry.
 
@@ -182,14 +188,18 @@ wynik: skopiuj go albo wklej w miejsce zaznaczenia.
    zadań czeka. Aplikacja pyta XBPM o Twoje otwarte zadania co minutę (i zaraz po wybudzeniu komputera), więc działa
    tak samo przy połączeniu wprost i przez most. Wyłączysz to w Ustawieniach, zakładka Konto.
 
-Zadania i pliki włącza administrator XBPM (Ustawienia, System, Aplikacje zewnętrzne, Pulpit, domyślnie wyłączone),
+Zadania, pliki i rozmowy z agentami włącza administrator XBPM (Ustawienia, System, Aplikacje zewnętrzne, Pulpit, domyślnie wyłączone),
 potem trzeba zalogować się w aplikacji ponownie, bo to nowa zgoda. **Zadania w aplikacji**: w panelu jest przycisk
 Zadania z licznikiem, a powiadomienie otwiera zadanie w aplikacji. Treść jest ładną stroną (nagłówki, tabele, linki,
 zdjęcia). Akceptację i dane do sprawdzenia zatwierdzasz albo odrzucasz (odrzucenie wymaga uwag), na pytanie agenta
 odpowiadasz, a zadania z formularzem otwierasz w XBPM. Treść jest traktowana jak niezaufana: HTML jest czyszczony,
 zdjęcia pobiera i sprawdza proces główny, linki otwierają się w przeglądarce. **Pliki i obrazy w poleceniu**: wklej
 (`Ctrl+V`) zrzut ekranu, obraz albo pliki skopiowane w Eksploratorze do pola tekstu w panelu. Każdy plik idzie do
-XBPM od razu (do 10 plików po 10 MB) i trafia do agenta w jego katalogu roboczym.
+XBPM od razu (do 10 plików po 10 MB) i trafia do agenta w jego katalogu roboczym. **Rozmowy z agentami**: w panelu
+jest zakładka Agenci. Szukasz agenta (lista szukana w XBPM) i klikasz go, a rozmowa otwiera się w osobnym oknie.
+Odpowiedź pojawia się na żywo (sformatowana jak zadanie), możesz ją przerwać, zacząć nową rozmowę albo wrócić do
+wcześniejszej z historii (szukanie, tylko z gwiazdką) i ją kontynuować. To te same rozmowy co w XBPM. Widać tylko
+agentów z włączonym „Dostępny w aplikacji desktop”, do których masz dostęp.
 
 Sposób wywołania wybierasz w Ustawieniach (skrót działa zawsze): „Po zaznaczeniu” (mała ośmiornica przy
 kursorze po zaznaczeniu myszą, domyślnie), „Ctrl + prawy przycisk” albo „Tylko skrót klawiszowy”. Reagowanie na

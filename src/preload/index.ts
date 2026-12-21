@@ -53,6 +53,17 @@ const bridge: XbpmBridge = {
   pinPanel: (pinned) => ipcRenderer.send(CH.pinPanel, pinned),
   pickFiles: () => ipcRenderer.invoke(CH.pickFiles),
   closeTasks: () => ipcRenderer.send(CH.tasksToPrompt),
+  listAgents: (q, offset) => ipcRenderer.invoke(CH.agentsList, q, offset),
+  openChat: (agentId, name) => ipcRenderer.send(CH.chatOpen, agentId, name),
+  listChats: (query) => ipcRenderer.invoke(CH.chatList, query),
+  startChat: (agentId) => ipcRenderer.invoke(CH.chatStart, agentId),
+  getChat: (id) => ipcRenderer.invoke(CH.chatGet, id),
+  sendChat: (id, text, files) => ipcRenderer.invoke(CH.chatSend, id, text, files),
+  cancelChat: (id) => ipcRenderer.invoke(CH.chatCancel, id),
+  updateChat: (id, patch) => ipcRenderer.invoke(CH.chatUpdate, id, patch),
+  deleteChat: (id) => ipcRenderer.invoke(CH.chatDelete, id),
+  watchChat: (chatId, runId) => ipcRenderer.send(CH.chatWatch, chatId, runId),
+  onChatEvent: (cb) => listen(CH.chatEvent, cb),
 };
 
 contextBridge.exposeInMainWorld("xbpm", bridge);

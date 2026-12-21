@@ -1,4 +1,4 @@
-import type { Account, AttachmentRef, ChannelProcess, OpenTask, RunBrief, RunDetail, TaskDecision, TaskDetail } from "@shared/types";
+import type { Account, AttachmentRef, ChannelProcess, Chat, ChatAgent, ChatBrief, ChatMessage, ChatQuery, OpenTask, Page, RunBrief, RunDetail, TaskDecision, TaskDetail } from "@shared/types";
 import { AppError, serverMessage } from "./errors";
 import { apiBase, refresh, revoke, type FetchFn, type Metadata, type Tokens } from "./oauth";
 
@@ -179,6 +179,46 @@ export class XbpmClient {
   async asset(path: string): Promise<{ type: string; bytes: Uint8Array }> {
     const res = await this.exec("GET", path.replace(/^\/api\/ext\/v1/, ""));
     return { type: (res.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase(), bytes: new Uint8Array(await res.arrayBuffer()) };
+  }
+
+  // --- chats with agents (needs the agents feature turned on in XBPM) ------------------------------------
+
+  /** Agents the person may chat with in the app, one page. */
+  agents(q: string, offset: number, limit = 50): Promise<Page<ChatAgent>> {
+    const query = new URLSearchParams({ q, offset: String(offset), limit: String(limit) });
+    return this.request<Page<ChatAgent>>("GET", `/agents?${query.toString()}`);
+  }
+
+  /** Chats of the person, with one agent or with all of them, newest first. */
+  chats(query: ChatQuery, limit = 30): Promise<Page<ChatBrief>> {
+    const params = new URLSearchParams({ q: query.q ?? "", offset: String(query.offset ?? 0), limit: String(limit) });
+    if (query.agentId) params.set("agent_id", query.agentId);
+    if (query.favorite) params.set("favorite", "true");
+    return this.request<Page<ChatBrief>>("GET", `/conversations?${params.toString()}`);
+  }
+
+  startChat(agentId: string): Promise<Chat> {
+    return this.request<Chat>("POST", `/agents/${encodeURIComponent(agentId)}/conversations`, {});
+  }
+
+  chat(id: string): Promise<Chat> {
+    return this.request<Chat>("GET", `/conversations/${encodeURIComponent(id)}`);
+  }
+
+  sendMessage(chatId: string, text: string, files: string[]): Promise<ChatMessage> {
+    return this.request<ChatMessage>("POST", `/conversations/${encodeURIComponent(chatId)}/messages`, { text, files });
+  }
+
+  async cancelChat(chatId: string): Promise<void> {
+    await this.request<unknown>("POST", `/conversations/${encodeURIComponent(chatId)}/cancel`, {});
+  }
+
+  updateChat(chatId: string, patch: { title?: string; favorite?: boolean }): Promise<ChatBrief> {
+    return this.request<ChatBrief>("PATCH", `/conversations/${encodeURIComponent(chatId)}`, patch);
+  }
+
+  async deleteChat(chatId: string): Promise<void> {
+    await this.exec("DELETE", `/conversations/${encodeURIComponent(chatId)}`);
   }
 
   /** Sign out: XBPM forgets the refresh token, the app forgets both tokens. */
