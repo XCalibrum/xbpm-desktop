@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useAppState, useT } from "../renderer/src/bridge";
+import { InstallBanner } from "./InstallBanner";
 
 /** The screen asked for in the address (`#tasks`, `#settings`, `#chat?agent=…`), the panel when empty. */
 function useView(): string {
@@ -45,6 +46,7 @@ export function WebChrome({ render }: { render: (view: string) => ReactNode }) {
         </button>
       )}
       {render(view)}
+      {view === "" && <InstallBanner t={t} />}
     </>
   );
 }
