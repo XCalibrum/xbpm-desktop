@@ -143,6 +143,18 @@ describe("octopus panel", () => {
     expect(fake.bridge.listProcesses).not.toHaveBeenCalled();
   });
 
+  it("signed out offers only the sign in, without history or settings in the browser", async () => {
+    const fake = installBridge(makeState({ account: null }));
+    (window.xbpm as { platform: string }).platform = "web";
+    render(<App view="octopus" />);
+    await screen.findByRole("dialog");
+    expect(screen.queryByRole("button", { name: "Historia" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ustawienia" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Zaloguj" }));
+    expect(fake.bridge.signIn).toHaveBeenCalled();
+    expect(fake.bridge.listProcesses).not.toHaveBeenCalled();
+  });
+
   it("opens a finished run from a notification and from recent results", async () => {
     const done = run({ status: "failed", error: "Brak dostępu", seen: false, canPaste: false });
     const fake = await openPanel(makeState({ runs: [done] }));

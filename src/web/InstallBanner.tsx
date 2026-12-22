@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { isStandalone, useInstall } from "./pwa";
+import type { T } from "../renderer/src/bridge";
 
 const DISMISS_KEY = "xbpm.installBannerDismissed";
 
@@ -15,7 +16,7 @@ function dismissed(): boolean {
  * A big install prompt for phones: shown on the panel until the app is installed or the person closes it.
  * The same install lives in Settings for everyone else.
  */
-export function InstallBanner({ t }: { t: (key: string) => string }) {
+export function InstallBanner({ t }: { t: T }) {
   const pwa = useInstall();
   const [hidden, setHidden] = useState(dismissed);
   const [busy, setBusy] = useState(false);

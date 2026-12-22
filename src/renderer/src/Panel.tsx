@@ -1,6 +1,21 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type PointerEvent,
+} from "react";
 import { label as shortcutLabel } from "@shared/accelerator";
-import { TERMINAL, type AppState, type BridgeError, type ChannelProcess, type HistoryEntry, type ProcessField, type TrackedRun } from "@shared/types";
+import {
+  TERMINAL,
+  type AppState,
+  type BridgeError,
+  type ChannelProcess,
+  type HistoryEntry,
+  type ProcessField,
+  type TrackedRun,
+} from "@shared/types";
 import { AgentsView } from "./Agents";
 import { AttachmentBar, filesOf, useAttachments } from "./Attachments";
 import { Icon, IconButton } from "./Icons";
@@ -10,19 +25,35 @@ import type { Opening } from "./OctopusWindow";
 import type { TextKey } from "@shared/i18n";
 import { bridge, errorText, isWeb, useT, type T } from "./bridge";
 
-type View = { kind: "list" } | { kind: "form"; process: ChannelProcess } | { kind: "run"; runId: string } | { kind: "background" } | { kind: "history" } | { kind: "agents" };
+type View =
+  | { kind: "list" }
+  | { kind: "form"; process: ChannelProcess }
+  | { kind: "run"; runId: string }
+  | { kind: "background" }
+  | { kind: "history" }
+  | { kind: "agents" };
 
-type Loaded = { status: "loading" } | { status: "ready"; items: ChannelProcess[] } | { status: "error"; error: BridgeError };
+type Loaded =
+  | { status: "loading" }
+  | { status: "ready"; items: ChannelProcess[] }
+  | { status: "error"; error: BridgeError };
 
 /** Fields the person still has to fill in before the run (required, no default, not filled by the text). */
 export function missingRequired(process: ChannelProcess): ProcessField[] {
-  return process.inputs.filter((f) => f.required && f.key !== process.input_key && (f.default === undefined || f.default === ""));
+  return process.inputs.filter(
+    (f) =>
+      f.required &&
+      f.key !== process.input_key &&
+      (f.default === undefined || f.default === ""),
+  );
 }
 
 export function matches(process: ChannelProcess, query: string): boolean {
   const q = query.trim().toLocaleLowerCase();
   if (!q) return true;
-  return `${process.name} ${process.description}`.toLocaleLowerCase().includes(q);
+  return `${process.name} ${process.description}`
+    .toLocaleLowerCase()
+    .includes(q);
 }
 
 const QUICK = 5;
@@ -50,17 +81,38 @@ function initialValues(process: ChannelProcess): Record<string, unknown> {
   return out;
 }
 
-function FieldInput({ field, value, onChange, t }: { field: ProcessField; value: unknown; onChange: (v: unknown) => void; t: T }) {
+function FieldInput({
+  field,
+  value,
+  onChange,
+  t,
+}: {
+  field: ProcessField;
+  value: unknown;
+  onChange: (v: unknown) => void;
+  t: T;
+}) {
   const id = `f-${field.key}`;
-  const text = typeof value === "string" || typeof value === "number" ? String(value) : "";
+  const text =
+    typeof value === "string" || typeof value === "number" ? String(value) : "";
   let input;
   if (field.type === "boolean") {
     input = (
-      <input id={id} type="checkbox" checked={value === true} onChange={(e) => onChange(e.target.checked)} />
+      <input
+        id={id}
+        type="checkbox"
+        checked={value === true}
+        onChange={(e) => onChange(e.target.checked)}
+      />
     );
   } else if (field.type === "choice" && field.options) {
     input = (
-      <select id={id} value={text} onChange={(e) => onChange(e.target.value)} required={field.required}>
+      <select
+        id={id}
+        value={text}
+        onChange={(e) => onChange(e.target.value)}
+        required={field.required}
+      >
         <option value="">{t("panel.choose")}</option>
         {field.options.map((o) => (
           <option key={o.key} value={o.key}>
@@ -78,7 +130,13 @@ function FieldInput({ field, value, onChange, t }: { field: ProcessField; value:
             <input
               type="checkbox"
               checked={list.includes(o.key)}
-              onChange={(e) => onChange(e.target.checked ? [...list, o.key] : list.filter((k) => k !== o.key))}
+              onChange={(e) =>
+                onChange(
+                  e.target.checked
+                    ? [...list, o.key]
+                    : list.filter((k) => k !== o.key),
+                )
+              }
             />
             {o.label}
           </label>
@@ -86,16 +144,35 @@ function FieldInput({ field, value, onChange, t }: { field: ProcessField; value:
       </div>
     );
   } else if (field.type === "textarea") {
-    input = <textarea id={id} rows={3} value={text} onChange={(e) => onChange(e.target.value)} required={field.required} />;
+    input = (
+      <textarea
+        id={id}
+        rows={3}
+        value={text}
+        onChange={(e) => onChange(e.target.value)}
+        required={field.required}
+      />
+    );
   } else {
-    const type = field.type === "number" || field.type === "amount" ? "number" : field.type === "date" ? "date" : "text";
+    const type =
+      field.type === "number" || field.type === "amount"
+        ? "number"
+        : field.type === "date"
+          ? "date"
+          : "text";
     input = (
       <input
         id={id}
         type={type}
         step={field.type === "amount" ? "0.01" : undefined}
         value={text}
-        onChange={(e) => onChange(type === "number" && e.target.value !== "" ? Number(e.target.value) : e.target.value)}
+        onChange={(e) =>
+          onChange(
+            type === "number" && e.target.value !== ""
+              ? Number(e.target.value)
+              : e.target.value,
+          )
+        }
         required={field.required}
       />
     );
@@ -112,7 +189,15 @@ function FieldInput({ field, value, onChange, t }: { field: ProcessField; value:
   );
 }
 
-function RunView({ run, t, onBack }: { run: TrackedRun; t: T; onBack: () => void }) {
+function RunView({
+  run,
+  t,
+  onBack,
+}: {
+  run: TrackedRun;
+  t: T;
+  onBack: () => void;
+}) {
   const [copied, setCopied] = useState(false);
   const done = TERMINAL.has(run.status);
   useEffect(() => {
@@ -132,14 +217,18 @@ function RunView({ run, t, onBack }: { run: TrackedRun; t: T; onBack: () => void
           {t("panel.working", { name: run.name })}
         </p>
       )}
-      {run.status === "waiting_human" && <p className="note">{t("panel.waitingHuman")}</p>}
+      {run.status === "waiting_human" && (
+        <p className="note">{t("panel.waitingHuman")}</p>
+      )}
       {run.status === "failed" && (
         <p className="error" role="alert">
           {t("panel.failed")}
           {run.error ? `: ${run.error}` : ""}
         </p>
       )}
-      {run.status === "cancelled" && <p className="note">{t("panel.cancelled")}</p>}
+      {run.status === "cancelled" && (
+        <p className="note">{t("panel.cancelled")}</p>
+      )}
       {run.status === "succeeded" && (
         <div className="result" tabIndex={0}>
           {run.result || <span className="muted">{t("panel.noResult")}</span>}
@@ -148,11 +237,26 @@ function RunView({ run, t, onBack }: { run: TrackedRun; t: T; onBack: () => void
       <div className="actions">
         {run.status === "succeeded" && run.result && (
           <>
-            <IconButton icon={copied ? "check" : "copy"} label={copied ? t("panel.copied") : t("panel.copy")} primary onClick={() => void copy()} />
-            {run.canPaste && <IconButton icon="paste" label={t("panel.paste")} onClick={() => void bridge().pasteBack(run.result)} />}
+            <IconButton
+              icon={copied ? "check" : "copy"}
+              label={copied ? t("panel.copied") : t("panel.copy")}
+              primary
+              onClick={() => void copy()}
+            />
+            {run.canPaste && (
+              <IconButton
+                icon="paste"
+                label={t("panel.paste")}
+                onClick={() => void bridge().pasteBack(run.result)}
+              />
+            )}
           </>
         )}
-        <IconButton icon="open" label={t("panel.open")} onClick={() => void bridge().openRun(run.id)} />
+        <IconButton
+          icon="open"
+          label={t("panel.open")}
+          onClick={() => void bridge().openRun(run.id)}
+        />
         <span className="spacer" />
         <IconButton icon="back" label={t("panel.back")} onClick={onBack} />
       </div>
@@ -160,7 +264,15 @@ function RunView({ run, t, onBack }: { run: TrackedRun; t: T; onBack: () => void
   );
 }
 
-function HistoryView({ state, t, onBack }: { state: AppState; t: T; onBack: () => void }) {
+function HistoryView({
+  state,
+  t,
+  onBack,
+}: {
+  state: AppState;
+  t: T;
+  onBack: () => void;
+}) {
   const [entries, setEntries] = useState<HistoryEntry[] | null>(null);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<string | null>(null);
@@ -179,7 +291,11 @@ function HistoryView({ state, t, onBack }: { state: AppState; t: T; onBack: () =
 
   const shown = useMemo(() => {
     const q = query.trim().toLocaleLowerCase();
-    return (entries ?? []).filter((e) => !q || `${e.name} ${e.input} ${e.result}`.toLocaleLowerCase().includes(q));
+    return (entries ?? []).filter(
+      (e) =>
+        !q ||
+        `${e.name} ${e.input} ${e.result}`.toLocaleLowerCase().includes(q),
+    );
   }, [entries, query]);
 
   const remove = async (id: string) => {
@@ -216,19 +332,44 @@ function HistoryView({ state, t, onBack }: { state: AppState; t: T; onBack: () =
         )}
         <h3>{t("panel.result")}</h3>
         <div className="result" tabIndex={0}>
-          {entry.result || entry.error || <span className="muted">{t("panel.noResult")}</span>}
+          {entry.result || entry.error || (
+            <span className="muted">{t("panel.noResult")}</span>
+          )}
         </div>
         <div className="actions">
           {entry.result && (
-            <IconButton icon={copied === entry.id ? "check" : "copy"} label={copied === entry.id ? t("panel.copied") : t("panel.copy")} primary onClick={() => void copy(entry.id, entry.result)} />
+            <IconButton
+              icon={copied === entry.id ? "check" : "copy"}
+              label={copied === entry.id ? t("panel.copied") : t("panel.copy")}
+              primary
+              onClick={() => void copy(entry.id, entry.result)}
+            />
           )}
           {entry.input && (
-            <IconButton icon={copied === `${entry.id}-in` ? "check" : "paste"} label={t("panel.copyInput")} onClick={() => void copy(`${entry.id}-in`, entry.input)} />
+            <IconButton
+              icon={copied === `${entry.id}-in` ? "check" : "paste"}
+              label={t("panel.copyInput")}
+              onClick={() => void copy(`${entry.id}-in`, entry.input)}
+            />
           )}
-          {entry.url && <IconButton icon="open" label={t("panel.open")} onClick={() => void bridge().openRun(entry.id)} />}
-          <IconButton icon="trash" label={t("panel.historyDelete")} onClick={() => void remove(entry.id)} />
+          {entry.url && (
+            <IconButton
+              icon="open"
+              label={t("panel.open")}
+              onClick={() => void bridge().openRun(entry.id)}
+            />
+          )}
+          <IconButton
+            icon="trash"
+            label={t("panel.historyDelete")}
+            onClick={() => void remove(entry.id)}
+          />
           <span className="spacer" />
-          <IconButton icon="back" label={t("panel.back")} onClick={() => setOpen(null)} />
+          <IconButton
+            icon="back"
+            label={t("panel.back")}
+            onClick={() => setOpen(null)}
+          />
         </div>
       </section>
     );
@@ -236,25 +377,53 @@ function HistoryView({ state, t, onBack }: { state: AppState; t: T; onBack: () =
 
   return (
     <section className="entry" aria-label={t("panel.history")}>
-      <input type="search" className="search" placeholder={t("panel.historySearch")} aria-label={t("panel.historySearch")} value={query} onChange={(e) => setQuery(e.target.value)} />
+      <input
+        type="search"
+        className="search"
+        placeholder={t("panel.historySearch")}
+        aria-label={t("panel.historySearch")}
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+      />
       {off && <p className="muted">{t("panel.historyOff")}</p>}
-      {entries !== null && shown.length === 0 && !off && <p className="muted">{entries.length ? t("panel.noMatch", { query }) : t("panel.historyEmpty")}</p>}
+      {entries !== null && shown.length === 0 && !off && (
+        <p className="muted">
+          {entries.length
+            ? t("panel.noMatch", { query })
+            : t("panel.historyEmpty")}
+        </p>
+      )}
       <ul className="history-list">
         {shown.map((e) => (
           <li key={e.id}>
-            <button type="button" className="run-link" onClick={() => setOpen(e.id)} title={status(e.status)}>
+            <button
+              type="button"
+              className="run-link"
+              onClick={() => setOpen(e.id)}
+              title={status(e.status)}
+            >
               <span className="line">
                 <span className={`dot ${e.status}`} aria-hidden />
                 <span className="name">{e.name}</span>
                 <span className="muted">{when(e.startedAt)}</span>
               </span>
-              <span className="sub">{(e.result || e.input || e.error || "").replace(/\s+/g, " ").slice(0, 120)}</span>
+              <span className="sub">
+                {(e.result || e.input || e.error || "")
+                  .replace(/\s+/g, " ")
+                  .slice(0, 120)}
+              </span>
             </button>
           </li>
         ))}
       </ul>
       <div className="actions">
-        {entries && entries.length > 0 && <IconButton icon="trash" label={t("panel.historyClear")} onClick={() => void clear()} />}
+        {entries && entries.length > 0 && (
+          <IconButton
+            icon="trash"
+            label={t("panel.historyClear")}
+            onClick={() => void clear()}
+          />
+        )}
         <span className="spacer" />
         <IconButton icon="back" label={t("panel.back")} onClick={onBack} />
       </div>
@@ -262,13 +431,56 @@ function HistoryView({ state, t, onBack }: { state: AppState; t: T; onBack: () =
   );
 }
 
-export function Panel({ state, opening }: { state: AppState; opening: Opening }) {
+/** The browser app signed out: the sign in right on the home screen (the server is the page's own origin). */
+function WebSignIn({ state, t }: { state: AppState; t: T }) {
+  const [problem, setProblem] = useState(() => {
+    const e = window.xbpmWeb?.takeLoginError();
+    return e ? errorText(t, e) : "";
+  });
+  const signIn = async () => {
+    setProblem("");
+    const r = await bridge().signIn(state.settings.server);
+    if (!r.ok && r.error.code !== "cancelled")
+      setProblem(errorText(t, r.error));
+  };
+  return (
+    <section className="empty signin" aria-live="polite">
+      <NeuroOctopus mood={state.signingIn ? "busy" : "idle"} className="big" />
+      <p>{t("panel.signin")}</p>
+      {problem && (
+        <p className="error" role="alert">
+          {problem}
+        </p>
+      )}
+      {state.signingIn ? (
+        <button type="button" onClick={() => void bridge().cancelSignIn()}>
+          {t("settings.cancel")}
+        </button>
+      ) : (
+        <button type="button" className="primary" onClick={() => void signIn()}>
+          {t("settings.signIn")}
+        </button>
+      )}
+    </section>
+  );
+}
+
+export function Panel({
+  state,
+  opening,
+}: {
+  state: AppState;
+  opening: Opening;
+}) {
   const t = useT(state.settings.lang);
   const signedIn = state.account !== null;
   const [text, setText] = useState(opening.capture?.text ?? "");
-  const fromSelection = Boolean(opening.capture?.fromSelection) && text === opening.capture?.text;
+  const fromSelection =
+    Boolean(opening.capture?.fromSelection) && text === opening.capture?.text;
   const [query, setQuery] = useState("");
-  const [view, setView] = useState<View>(opening.runId ? { kind: "run", runId: opening.runId } : { kind: "list" });
+  const [view, setView] = useState<View>(
+    opening.runId ? { kind: "run", runId: opening.runId } : { kind: "list" },
+  );
   const [loaded, setLoaded] = useState<Loaded>({ status: "loading" });
   const [values, setValues] = useState<Record<string, unknown>>({});
   const [problem, setProblem] = useState("");
@@ -294,7 +506,11 @@ export function Panel({ state, opening }: { state: AppState; opening: Opening })
       .listProcesses()
       .then((r) => {
         if (!alive || n !== reload.current) return;
-        setLoaded(r.ok ? { status: "ready", items: r.value } : { status: "error", error: r.error });
+        setLoaded(
+          r.ok
+            ? { status: "ready", items: r.value }
+            : { status: "error", error: r.error },
+        );
       });
     return () => {
       alive = false;
@@ -314,7 +530,10 @@ export function Panel({ state, opening }: { state: AppState; opening: Opening })
   }, [view.kind, loaded.status]);
 
   const visible = useMemo(
-    () => (loaded.status === "ready" ? loaded.items.filter((p) => matches(p, query)) : []),
+    () =>
+      loaded.status === "ready"
+        ? loaded.items.filter((p) => matches(p, query))
+        : [],
     [loaded, query],
   );
 
@@ -328,7 +547,10 @@ export function Panel({ state, opening }: { state: AppState; opening: Opening })
       .slice(0, QUICK);
   }, [loaded, state.settings.recent]);
 
-  const run = async (process: ChannelProcess, extra: Record<string, unknown>) => {
+  const run = async (
+    process: ChannelProcess,
+    extra: Record<string, unknown>,
+  ) => {
     const inputField = process.inputs.find((f) => f.key === process.input_key);
     if (inputField?.required && !text.trim()) {
       setProblem(t("panel.required", { label: inputField.label }));
@@ -376,7 +598,9 @@ export function Panel({ state, opening }: { state: AppState; opening: Opening })
     e.preventDefault();
     const empty = missingRequired(process).find((f) => {
       const v = values[f.key];
-      return v === undefined || v === "" || (Array.isArray(v) && v.length === 0);
+      return (
+        v === undefined || v === "" || (Array.isArray(v) && v.length === 0)
+      );
     });
     if (empty) {
       setProblem(t("panel.required", { label: empty.label }));
@@ -386,7 +610,12 @@ export function Panel({ state, opening }: { state: AppState; opening: Opening })
   };
 
   // the panel is a frameless window: the header moves it, the corner grip resizes it
-  const gesture = useRef<{ x: number; y: number; kind: "move" | "resize"; started: boolean } | null>(null);
+  const gesture = useRef<{
+    x: number;
+    y: number;
+    kind: "move" | "resize";
+    started: boolean;
+  } | null>(null);
   const begin = (kind: "move" | "resize") => (e: PointerEvent<HTMLElement>) => {
     if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
     e.currentTarget.setPointerCapture?.(e.pointerId);
@@ -413,7 +642,10 @@ export function Panel({ state, opening }: { state: AppState; opening: Opening })
     if (g?.started) bridge().dragEnd();
   };
 
-  const shown = view.kind === "run" ? state.runs.find((r) => r.id === view.runId) : undefined;
+  const shown =
+    view.kind === "run"
+      ? state.runs.find((r) => r.id === view.runId)
+      : undefined;
 
   return (
     <div
@@ -421,7 +653,8 @@ export function Panel({ state, opening }: { state: AppState; opening: Opening })
       role="dialog"
       aria-label={t("app.name")}
       onDragOver={(e) => {
-        if (state.features.files && e.dataTransfer?.types.includes("Files")) e.preventDefault();
+        if (state.features.files && e.dataTransfer?.types.includes("Files"))
+          e.preventDefault();
       }}
       onDrop={(e) => {
         // files dropped anywhere on the panel are attached (never opened by the page)
@@ -430,70 +663,144 @@ export function Panel({ state, opening }: { state: AppState; opening: Opening })
       }}
     >
       <SeasonLayer />
-      <header onPointerDown={moveDown} onPointerMove={gestureMove} onPointerUp={gestureUp} onPointerCancel={gestureUp}>
+      <header
+        onPointerDown={moveDown}
+        onPointerMove={gestureMove}
+        onPointerUp={gestureUp}
+        onPointerCancel={gestureUp}
+      >
         <NeuroOctopus mood={busy ? "busy" : "idle"} className="mini" />
         <strong>{t("app.name")}</strong>
-        {state.features.files && (
-          <button type="button" className={pin ? "icon pinned" : "icon"} aria-pressed={pin} aria-label={t("panel.pin")} title={t("panel.pin")} onClick={() => setPin((v) => !v)}>
+        {signedIn && state.features.files && (
+          <button
+            type="button"
+            className={pin ? "icon pinned" : "icon"}
+            aria-pressed={pin}
+            aria-label={t("panel.pin")}
+            title={t("panel.pin")}
+            onClick={() => setPin((v) => !v)}
+          >
             <Icon name="pin" />
           </button>
         )}
-        {state.features.tasks && (
-          <button type="button" className="icon" aria-label={t("tasks.openWindow")} title={t("tasks.openWindow")} onClick={() => bridge().openTasks()}>
+        {signedIn && state.features.tasks && (
+          <button
+            type="button"
+            className="icon"
+            aria-label={t("tasks.openWindow")}
+            title={t("tasks.openWindow")}
+            onClick={() => bridge().openTasks()}
+          >
             <Icon name="tasks" />
-            {state.tasks.count > 0 && <span className="badge-count">{state.tasks.count}</span>}
+            {state.tasks.count > 0 && (
+              <span className="badge-count">{state.tasks.count}</span>
+            )}
           </button>
         )}
-        {state.features.agents && (
+        {signedIn && state.features.agents && (
           <button
             type="button"
             className={view.kind === "agents" ? "icon pinned" : "icon"}
             aria-pressed={view.kind === "agents"}
             aria-label={t("agents.open")}
             title={t("agents.open")}
-            onClick={() => setView(view.kind === "agents" ? { kind: "list" } : { kind: "agents" })}
+            onClick={() =>
+              setView(
+                view.kind === "agents" ? { kind: "list" } : { kind: "agents" },
+              )
+            }
           >
             <Icon name="agents" />
           </button>
         )}
-        <button type="button" className="icon" aria-label={t("panel.history")} title={t("panel.history")} onClick={() => setView(view.kind === "history" ? { kind: "list" } : { kind: "history" })}>
-          <Icon name="history" />
-        </button>
-        <button type="button" className="icon" aria-label={t("tray.settings")} title={t("tray.settings")} onClick={() => bridge().openSettings()}>
-          <Icon name="settings" />
-        </button>
+        {signedIn && (
+          <button
+            type="button"
+            className="icon"
+            aria-label={t("panel.history")}
+            title={t("panel.history")}
+            onClick={() =>
+              setView(
+                view.kind === "history"
+                  ? { kind: "list" }
+                  : { kind: "history" },
+              )
+            }
+          >
+            <Icon name="history" />
+          </button>
+        )}
+        {(signedIn || !isWeb()) && (
+          <button
+            type="button"
+            className="icon"
+            aria-label={t("tray.settings")}
+            title={t("tray.settings")}
+            onClick={() => bridge().openSettings()}
+          >
+            <Icon name="settings" />
+          </button>
+        )}
         {!isWeb() && (
-          <button type="button" className="icon" aria-label={t("panel.close")} title={t("panel.close")} onClick={() => bridge().closePanel()}>
+          <button
+            type="button"
+            className="icon"
+            aria-label={t("panel.close")}
+            title={t("panel.close")}
+            onClick={() => bridge().closePanel()}
+          >
             <Icon name="close" />
           </button>
         )}
       </header>
 
       {!signedIn ? (
-        <section className="empty">
-          <p>{t("panel.signin")}</p>
-          <button type="button" className="primary" onClick={() => bridge().openSettings()}>
-            {t("panel.openSettings")}
-          </button>
-        </section>
+        isWeb() ? (
+          <WebSignIn state={state} t={t} />
+        ) : (
+          <section className="empty">
+            <p>{t("panel.signin")}</p>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => bridge().openSettings()}
+            >
+              {t("panel.openSettings")}
+            </button>
+          </section>
+        )
       ) : view.kind === "run" && shown ? (
         <RunView run={shown} t={t} onBack={() => setView({ kind: "list" })} />
       ) : view.kind === "agents" && state.features.agents ? (
         <AgentsView t={t} onBack={() => setView({ kind: "list" })} />
       ) : view.kind === "history" ? (
-        <HistoryView state={state} t={t} onBack={() => setView({ kind: "list" })} />
+        <HistoryView
+          state={state}
+          t={t}
+          onBack={() => setView({ kind: "list" })}
+        />
       ) : view.kind === "background" ? (
         <section className="empty" aria-live="polite">
           <NeuroOctopus mood="busy" className="big" />
           <p>{t("panel.background")}</p>
         </section>
       ) : view.kind === "form" ? (
-        <form className="form" onSubmit={(e) => submitForm(e, view.process)} noValidate>
+        <form
+          className="form"
+          onSubmit={(e) => submitForm(e, view.process)}
+          noValidate
+        >
           <h2>{view.process.name}</h2>
           {view.process.inputs
             .filter((f) => f.key !== view.process.input_key)
             .map((f) => (
-              <FieldInput key={f.key} field={f} t={t} value={values[f.key]} onChange={(v) => setValues((old) => ({ ...old, [f.key]: v }))} />
+              <FieldInput
+                key={f.key}
+                field={f}
+                t={t}
+                value={values[f.key]}
+                onChange={(v) => setValues((old) => ({ ...old, [f.key]: v }))}
+              />
             ))}
           {problem && (
             <p className="error" role="alert">
@@ -519,12 +826,26 @@ export function Panel({ state, opening }: { state: AppState; opening: Opening })
               onChange={(e) => setText(e.target.value)}
               onPaste={(e) => {
                 // a picture or files on the clipboard go to the prompt as attachments (text pastes as usual)
-                const files = state.features.files ? filesOf(e.clipboardData) : [];
+                const files = state.features.files
+                  ? filesOf(e.clipboardData)
+                  : [];
                 if (!files.length) return;
                 e.preventDefault();
                 void att.add(files);
               }}
-              placeholder={isWeb() ? t("web.placeholder") : t(`panel.placeholder.${state.settings.trigger}` as TextKey, { shortcut: shortcutLabel(state.settings.shortcut, bridge().platform) })}
+              placeholder={
+                isWeb()
+                  ? t("web.placeholder")
+                  : t(
+                      `panel.placeholder.${state.settings.trigger}` as TextKey,
+                      {
+                        shortcut: shortcutLabel(
+                          state.settings.shortcut,
+                          bridge().platform,
+                        ),
+                      },
+                    )
+              }
             />
           </label>
           {state.features.files && (
@@ -552,7 +873,9 @@ export function Panel({ state, opening }: { state: AppState; opening: Opening })
               if (e.key === "Enter" && visible[0]) choose(visible[0]);
             }}
           />
-          {fromSelection && opening.capture?.editable === "no" && <p className="muted">{t("panel.readOnly")}</p>}
+          {fromSelection && opening.capture?.editable === "no" && (
+            <p className="muted">{t("panel.readOnly")}</p>
+          )}
           {problem && (
             <p className="error" role="alert">
               {problem}
@@ -561,8 +884,20 @@ export function Panel({ state, opening }: { state: AppState; opening: Opening })
           {quick.length > 0 && !query.trim() && (
             <div className="quick" role="group" aria-label={t("panel.quick")}>
               {quick.map((p) => (
-                <button key={p.id} type="button" className="tile" disabled={busy} title={p.description ? `${p.name}: ${p.description}` : p.name} aria-label={p.name} onClick={() => choose(p)}>
-                  <span className="badge-ico" style={{ background: tint(p.name) }} aria-hidden>
+                <button
+                  key={p.id}
+                  type="button"
+                  className="tile"
+                  disabled={busy}
+                  title={p.description ? `${p.name}: ${p.description}` : p.name}
+                  aria-label={p.name}
+                  onClick={() => choose(p)}
+                >
+                  <span
+                    className="badge-ico"
+                    style={{ background: tint(p.name) }}
+                    aria-hidden
+                  >
                     {initial(p.name)}
                   </span>
                   <span className="label" aria-hidden>
@@ -572,25 +907,46 @@ export function Panel({ state, opening }: { state: AppState; opening: Opening })
               ))}
             </div>
           )}
-          <ul className="processes" aria-label={t("panel.processes")} aria-busy={loaded.status === "loading"}>
-            {loaded.status === "loading" && <li className="muted">{t("panel.loading")}</li>}
+          <ul
+            className="processes"
+            aria-label={t("panel.processes")}
+            aria-busy={loaded.status === "loading"}
+          >
+            {loaded.status === "loading" && (
+              <li className="muted">{t("panel.loading")}</li>
+            )}
             {loaded.status === "error" && (
               <li className="error" role="alert">
                 {errorText(t, loaded.error)}{" "}
-                <button type="button" className="link" onClick={() => setTick((x) => x + 1)}>
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => setTick((x) => x + 1)}
+                >
                   {t("panel.retry")}
                 </button>
               </li>
             )}
-            {loaded.status === "ready" && loaded.items.length === 0 && <li className="muted">{t("panel.empty")}</li>}
-            {loaded.status === "ready" && loaded.items.length > 0 && visible.length === 0 && (
-              <li className="muted">{t("panel.noMatch", { query })}</li>
+            {loaded.status === "ready" && loaded.items.length === 0 && (
+              <li className="muted">{t("panel.empty")}</li>
             )}
+            {loaded.status === "ready" &&
+              loaded.items.length > 0 &&
+              visible.length === 0 && (
+                <li className="muted">{t("panel.noMatch", { query })}</li>
+              )}
             {visible.map((p) => (
               <li key={p.id}>
-                <button type="button" className="process" disabled={busy} onClick={() => choose(p)}>
+                <button
+                  type="button"
+                  className="process"
+                  disabled={busy}
+                  onClick={() => choose(p)}
+                >
                   <span className="name">{p.name}</span>
-                  {p.description && <span className="desc">{p.description}</span>}
+                  {p.description && (
+                    <span className="desc">{p.description}</span>
+                  )}
                 </button>
               </li>
             ))}
@@ -601,7 +957,11 @@ export function Panel({ state, opening }: { state: AppState; opening: Opening })
               <ul>
                 {recentRuns.map((r) => (
                   <li key={r.id}>
-                    <button type="button" className="run-link" onClick={() => setView({ kind: "run", runId: r.id })}>
+                    <button
+                      type="button"
+                      className="run-link"
+                      onClick={() => setView({ kind: "run", runId: r.id })}
+                    >
                       <span className={`dot ${r.status}`} aria-hidden />
                       <span className="name">{r.name}</span>
                       {!r.seen && <span className="new" aria-hidden />}
@@ -613,7 +973,14 @@ export function Panel({ state, opening }: { state: AppState; opening: Opening })
           )}
         </>
       )}
-      <div className="grip" aria-hidden="true" onPointerDown={resizeDown} onPointerMove={gestureMove} onPointerUp={gestureUp} onPointerCancel={gestureUp} />
+      <div
+        className="grip"
+        aria-hidden="true"
+        onPointerDown={resizeDown}
+        onPointerMove={gestureMove}
+        onPointerUp={gestureUp}
+        onPointerCancel={gestureUp}
+      />
     </div>
   );
 }
