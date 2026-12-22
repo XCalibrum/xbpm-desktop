@@ -1,14 +1,29 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
 import { fromKeyPress, label as shortcutLabel } from "@shared/accelerator";
 import { normalizeApp } from "@shared/apps";
 import { LANGS, translate, type TextKey } from "@shared/i18n";
-import { HISTORY_LIMITS, THEMES, TRIGGERS, type AppState, type Lang, type Theme } from "@shared/types";
+import {
+  HISTORY_LIMITS,
+  THEMES,
+  TRIGGERS,
+  type AppState,
+  type Lang,
+  type Theme,
+} from "@shared/types";
 import { SeasonLayer } from "./Season";
 import { NeuroOctopus } from "./NeuroOctopus";
 import { bridge, errorText, isWeb, useT } from "./bridge";
 import { WebExtras } from "./WebExtras";
 
-const translator = (lang: Lang) => (key: TextKey, params?: Record<string, string | number>) => translate(lang, key, params);
+const translator =
+  (lang: Lang) => (key: TextKey, params?: Record<string, string | number>) =>
+    translate(lang, key, params);
 
 function Account({ state }: { state: AppState }) {
   const t = useT(state.settings.lang);
@@ -27,7 +42,8 @@ function Account({ state }: { state: AppState }) {
     e.preventDefault();
     setProblem("");
     const r = await bridge().signIn(server);
-    if (!r.ok && r.error.code !== "cancelled") setProblem(errorText(t, r.error));
+    if (!r.ok && r.error.code !== "cancelled")
+      setProblem(errorText(t, r.error));
   };
 
   return (
@@ -37,7 +53,10 @@ function Account({ state }: { state: AppState }) {
         <>
           <div className="row">
             <p>
-              {t("settings.signedInAs", { name: state.account?.display_name || state.account?.username || "" })}
+              {t("settings.signedInAs", {
+                name:
+                  state.account?.display_name || state.account?.username || "",
+              })}
               <br />
               <span className="muted">{state.settings.server}</span>
             </p>
@@ -50,9 +69,20 @@ function Account({ state }: { state: AppState }) {
             {web ? (
               <p>{t("web.ready")}</p>
             ) : (
-              <p>{t(`settings.ready.${state.settings.trigger}`, { shortcut: shortcutLabel(state.settings.shortcut, bridge().platform) })}</p>
+              <p>
+                {t(`settings.ready.${state.settings.trigger}`, {
+                  shortcut: shortcutLabel(
+                    state.settings.shortcut,
+                    bridge().platform,
+                  ),
+                })}
+              </p>
             )}
-            <button type="button" className="primary" onClick={() => bridge().tryPanel()}>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => bridge().tryPanel()}
+            >
               {t("settings.try")}
             </button>
           </div>
@@ -89,12 +119,19 @@ function Account({ state }: { state: AppState }) {
                 <span className="spinner" aria-hidden />
                 {t("settings.signingIn")}
               </p>
-              <button type="button" onClick={() => void bridge().cancelSignIn()}>
+              <button
+                type="button"
+                onClick={() => void bridge().cancelSignIn()}
+              >
                 {t("settings.cancel")}
               </button>
             </div>
           ) : (
-            <button type="submit" className="primary" disabled={!web && !server.trim()}>
+            <button
+              type="submit"
+              className="primary"
+              disabled={!web && !server.trim()}
+            >
               {t("settings.signIn")}
             </button>
           )}
@@ -141,32 +178,41 @@ function Shortcut({ state }: { state: AppState }) {
 
   return (
     <div className="field">
-        <span className="label" id="shortcut-label">
-          {t("settings.shortcut")}
-        </span>
-        <div className="row">
-          {recording ? (
-            <button ref={box} type="button" className="keys recording" onKeyDown={(e) => void onKey(e)} onBlur={stop} aria-labelledby="shortcut-label">
-              {t("settings.shortcutRecord")}
+      <span className="label" id="shortcut-label">
+        {t("settings.shortcut")}
+      </span>
+      <div className="row">
+        {recording ? (
+          <button
+            ref={box}
+            type="button"
+            className="keys recording"
+            onKeyDown={(e) => void onKey(e)}
+            onBlur={stop}
+            aria-labelledby="shortcut-label"
+          >
+            {t("settings.shortcutRecord")}
+          </button>
+        ) : (
+          <>
+            <kbd className="keys" aria-labelledby="shortcut-label">
+              {shortcutLabel(state.settings.shortcut, bridge().platform)}
+            </kbd>
+            <button type="button" onClick={start}>
+              {t("settings.shortcutChange")}
             </button>
-          ) : (
-            <>
-              <kbd className="keys" aria-labelledby="shortcut-label">
-                {shortcutLabel(state.settings.shortcut, bridge().platform)}
-              </kbd>
-              <button type="button" onClick={start}>
-                {t("settings.shortcutChange")}
-              </button>
-            </>
-          )}
-        </div>
-        <small>{t("settings.shortcutHelp")}</small>
-        {problem && (
-          <p className="error" role="alert">
-            {problem}
-          </p>
+          </>
         )}
-        {state.selectionUnavailable && <p className="note">{t("settings.selectionUnavailable")}</p>}
+      </div>
+      <small>{t("settings.shortcutHelp")}</small>
+      {problem && (
+        <p className="error" role="alert">
+          {problem}
+        </p>
+      )}
+      {state.selectionUnavailable && (
+        <p className="note">{t("settings.selectionUnavailable")}</p>
+      )}
     </div>
   );
 }
@@ -189,15 +235,22 @@ function TriggerChoice({ state }: { state: AppState }) {
           />
           <span>
             {t(`trigger.${trigger}`)}
-            <small id={`trigger-${trigger}-help`}>{t(`trigger.${trigger}.help`)}</small>
+            <small id={`trigger-${trigger}-help`}>
+              {t(`trigger.${trigger}.help`)}
+            </small>
           </span>
         </label>
       ))}
-      {s.trigger !== "shortcut" && state.mouseUnavailable && <p className="note">{t("settings.mouseUnavailable")}</p>}
+      {s.trigger !== "shortcut" && state.mouseUnavailable && (
+        <p className="note">{t("settings.mouseUnavailable")}</p>
+      )}
       {s.trigger !== "shortcut" && s.paused && !state.mouseUnavailable && (
         <div className="row">
           <p className="note">{t("settings.paused")}</p>
-          <button type="button" onClick={() => void bridge().saveSettings({ paused: false })}>
+          <button
+            type="button"
+            onClick={() => void bridge().saveSettings({ paused: false })}
+          >
             {t("settings.resume")}
           </button>
         </div>
@@ -221,7 +274,8 @@ function ExcludedApps({ state }: { state: AppState }) {
     }
     setProblem("");
     setName("");
-    if (!list.includes(clean)) void bridge().saveSettings({ excluded: [...list, clean] });
+    if (!list.includes(clean))
+      void bridge().saveSettings({ excluded: [...list, clean] });
   };
 
   return (
@@ -239,7 +293,11 @@ function ExcludedApps({ state }: { state: AppState }) {
                 className="chip-remove"
                 aria-label={t("settings.excludedRemove", { name: app })}
                 title={t("settings.excludedRemove", { name: app })}
-                onClick={() => void bridge().saveSettings({ excluded: list.filter((x) => x !== app) })}
+                onClick={() =>
+                  void bridge().saveSettings({
+                    excluded: list.filter((x) => x !== app),
+                  })
+                }
               >
                 ×
               </button>
@@ -275,11 +333,17 @@ function Language({ state }: { state: AppState }) {
   const t = useT(state.settings.lang);
   const s = state.settings;
   const change = (value: string) =>
-    void bridge().saveSettings(value === "auto" ? { langAuto: true } : { lang: value as Lang });
+    void bridge().saveSettings(
+      value === "auto" ? { langAuto: true } : { lang: value as Lang },
+    );
   return (
     <div className="field">
       <label htmlFor="lang">{t("settings.language")}</label>
-      <select id="lang" value={s.langAuto ? "auto" : s.lang} onChange={(e) => change(e.target.value)}>
+      <select
+        id="lang"
+        value={s.langAuto ? "auto" : s.lang}
+        onChange={(e) => change(e.target.value)}
+      >
         <option value="auto">{t("settings.languageAuto")}</option>
         {LANGS.map((l) => (
           <option key={l} value={l}>
@@ -319,24 +383,37 @@ function TaskOptions({ state }: { state: AppState }) {
   const again = async () => {
     setProblem("");
     const r = await bridge().signIn(s.server);
-    if (!r.ok && r.error.code !== "cancelled") setProblem(errorText(t, r.error));
+    if (!r.ok && r.error.code !== "cancelled")
+      setProblem(errorText(t, r.error));
   };
   return (
     <section>
       <label className="check">
-        <input type="checkbox" checked={s.taskNotify} onChange={(e) => void bridge().saveSettings({ taskNotify: e.target.checked })} />
+        <input
+          type="checkbox"
+          checked={s.taskNotify}
+          onChange={(e) =>
+            void bridge().saveSettings({ taskNotify: e.target.checked })
+          }
+        />
         {t("settings.taskNotify")}
       </label>
       <small>{t("settings.taskNotifyHelp")}</small>
       {s.taskNotify && state.tasks.status === "consent" && (
         <div className="row">
           <p className="note">{t("settings.taskConsent")}</p>
-          <button type="button" onClick={() => void again()} disabled={state.signingIn}>
+          <button
+            type="button"
+            onClick={() => void again()}
+            disabled={state.signingIn}
+          >
             {t("settings.signInAgain")}
           </button>
         </div>
       )}
-      {s.taskNotify && state.tasks.status === "unsupported" && <p className="note">{t("settings.taskUnsupported")}</p>}
+      {s.taskNotify && state.tasks.status === "unsupported" && (
+        <p className="note">{t("settings.taskUnsupported")}</p>
+      )}
       {problem && (
         <p className="error" role="alert">
           {problem}
@@ -355,23 +432,47 @@ function AppOptions({ state }: { state: AppState }) {
       {!isWeb() && (
         <>
           <label className="check">
-            <input type="checkbox" checked={s.autostart} onChange={(e) => void bridge().saveSettings({ autostart: e.target.checked })} />
+            <input
+              type="checkbox"
+              checked={s.autostart}
+              onChange={(e) =>
+                void bridge().saveSettings({ autostart: e.target.checked })
+              }
+            />
             {t("settings.autostart")}
           </label>
           <label className="check">
-            <input type="checkbox" checked={s.showOctopus} onChange={(e) => void bridge().saveSettings({ showOctopus: e.target.checked })} />
+            <input
+              type="checkbox"
+              checked={s.showOctopus}
+              onChange={(e) =>
+                void bridge().saveSettings({ showOctopus: e.target.checked })
+              }
+            />
             {t("settings.showOctopus")}
           </label>
         </>
       )}
       <label className="check">
-        <input type="checkbox" checked={s.seasonEffects} onChange={(e) => void bridge().saveSettings({ seasonEffects: e.target.checked })} />
+        <input
+          type="checkbox"
+          checked={s.seasonEffects}
+          onChange={(e) =>
+            void bridge().saveSettings({ seasonEffects: e.target.checked })
+          }
+        />
         {t("settings.seasonEffects")}
       </label>
       <small>{t("settings.seasonEffectsHelp")}</small>
       <div className="field">
         <label htmlFor="theme">{t("settings.theme")}</label>
-        <select id="theme" value={s.theme} onChange={(e) => void bridge().saveSettings({ theme: e.target.value as Theme })}>
+        <select
+          id="theme"
+          value={s.theme}
+          onChange={(e) =>
+            void bridge().saveSettings({ theme: e.target.value as Theme })
+          }
+        >
           {THEMES.map((x) => (
             <option key={x} value={x}>
               {t(`settings.theme.${x}` as TextKey)}
@@ -388,7 +489,9 @@ function AppOptions({ state }: { state: AppState }) {
 function UpdateOptions({ state }: { state: AppState }) {
   const t = useT(state.settings.lang);
   const [checking, setChecking] = useState(false);
-  const [result, setResult] = useState<"latest" | "unsupported" | "error" | null>(null);
+  const [result, setResult] = useState<
+    "latest" | "unsupported" | "error" | null
+  >(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [showInfo, setShowInfo] = useState(false);
   const check = async () => {
@@ -398,27 +501,49 @@ function UpdateOptions({ state }: { state: AppState }) {
     setChecking(false);
     if (r !== "ready") setResult(r);
   };
-  const message = result === "latest" ? t("settings.updateLatest") : result === "unsupported" ? t("settings.updateUnsupported") : result === "error" ? t("settings.updateCheckFailed") : null;
+  const message =
+    result === "latest"
+      ? t("settings.updateLatest")
+      : result === "unsupported"
+        ? t("settings.updateUnsupported")
+        : result === "error"
+          ? t("settings.updateCheckFailed")
+          : null;
   return (
     <section aria-labelledby="s-update">
       <h2 id="s-update">{t("settings.updates")}</h2>
       <p>
-        <strong>{t("settings.updateCurrent", { version: state.version })}</strong>
+        <strong>
+          {t("settings.updateCurrent", { version: state.version })}
+        </strong>
       </p>
       <div className="upd">
         <div className="upd-row">
           {state.update ? (
             <>
-              <button type="button" className="primary" onClick={() => void bridge().installUpdate()}>
+              <button
+                type="button"
+                className="primary"
+                onClick={() => void bridge().installUpdate()}
+              >
                 {t("settings.updateNow")}
               </button>
-              <span className="note">{t("settings.update", { version: state.update })}</span>
+              <span className="note">
+                {t("settings.update", { version: state.update })}
+              </span>
             </>
           ) : !state.selfUpdate ? (
-            <p className="muted">{t("settings.updateManual", { version: state.version })}</p>
+            <p className="muted">
+              {t("settings.updateManual", { version: state.version })}
+            </p>
           ) : (
             <>
-              <button type="button" className="primary" onClick={() => void check()} disabled={checking}>
+              <button
+                type="button"
+                className="primary"
+                onClick={() => void check()}
+                disabled={checking}
+              >
                 {t("settings.updateCheck")}
               </button>
               <span className="muted" role="status">
@@ -431,7 +556,10 @@ function UpdateOptions({ state }: { state: AppState }) {
       <div className="upd">
         {state.selfUpdate && <p className="muted">{t("settings.updateOr")}</p>}
         <div className="upd-row">
-          <button type="button" onClick={() => void bridge().installUpdateFile().then(setFileError)}>
+          <button
+            type="button"
+            onClick={() => void bridge().installUpdateFile().then(setFileError)}
+          >
             {t("settings.updateFile")}
           </button>
           <button
@@ -467,7 +595,9 @@ function HistorySettings({ state }: { state: AppState }) {
         <select
           id="history-limit"
           value={state.settings.historyLimit}
-          onChange={(e) => void bridge().saveSettings({ historyLimit: Number(e.target.value) })}
+          onChange={(e) =>
+            void bridge().saveSettings({ historyLimit: Number(e.target.value) })
+          }
           aria-describedby="history-help"
         >
           {HISTORY_LIMITS.map((n) => (
@@ -476,7 +606,9 @@ function HistorySettings({ state }: { state: AppState }) {
             </option>
           ))}
         </select>
-        <small id="history-help">{t(isWeb() ? "web.historyHelp" : "settings.historyHelp")}</small>
+        <small id="history-help">
+          {t(isWeb() ? "web.historyHelp" : "settings.historyHelp")}
+        </small>
       </div>
       <div className="row">
         <button
@@ -510,7 +642,10 @@ const ICONS: Record<Tab, string> = {
 
 export function SettingsWindow({ state }: { state: AppState }) {
   const t = useT(state.settings.lang);
-  const [tab, setTab] = useState<Tab>("account");
+  const [picked, setTab] = useState<Tab>("account");
+  const signedIn = state.account !== null;
+  // signed out, only the account (server and sign in) can be reached: nothing else is changed without an account
+  const tab: Tab = signedIn ? picked : "account";
   const all: [Tab, string][] = [
     ["account", t("settings.account")],
     ["calling", t("settings.calling")],
@@ -518,9 +653,18 @@ export function SettingsWindow({ state }: { state: AppState }) {
     ["update", t("settings.updates")],
   ];
   // calling (shortcut, selection) and updates belong to the desktop app
-  const tabs = isWeb() ? all.filter(([id]) => id === "account" || id === "app") : all;
+  const tabs = !signedIn
+    ? all.filter(([id]) => id === "account")
+    : isWeb()
+      ? all.filter(([id]) => id === "account" || id === "app")
+      : all;
   const move = (e: KeyboardEvent<HTMLButtonElement>) => {
-    const step = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 0;
+    const step =
+      e.key === "ArrowDown" || e.key === "ArrowRight"
+        ? 1
+        : e.key === "ArrowUp" || e.key === "ArrowLeft"
+          ? -1
+          : 0;
     if (!step) return;
     e.preventDefault();
     const at = tabs.findIndex(([id]) => id === tab);
@@ -534,11 +678,18 @@ export function SettingsWindow({ state }: { state: AppState }) {
       <div className="titlebar" aria-hidden />
       <aside className="side">
         <div className="brand">
-          <NeuroOctopus mood={state.signingIn ? "busy" : state.account ? "happy" : "idle"} className="hero" />
+          <NeuroOctopus
+            mood={state.signingIn ? "busy" : state.account ? "happy" : "idle"}
+            className="hero"
+          />
           <strong>{t("app.name")}</strong>
           <span>{t("settings.title")}</span>
         </div>
-        <nav role="tablist" aria-orientation="vertical" aria-label={t("settings.title")}>
+        <nav
+          role="tablist"
+          aria-orientation="vertical"
+          aria-label={t("settings.title")}
+        >
           {tabs.map(([id, name]) => (
             <button
               key={id}
@@ -559,9 +710,16 @@ export function SettingsWindow({ state }: { state: AppState }) {
             </button>
           ))}
         </nav>
-        <p className="version">{t("settings.version", { version: state.version })}</p>
+        <p className="version">
+          {t("settings.version", { version: state.version })}
+        </p>
       </aside>
-      <main className="settings" id="tab-body" role="tabpanel" aria-labelledby={`tab-${tab}`}>
+      <main
+        className="settings"
+        id="tab-body"
+        role="tabpanel"
+        aria-labelledby={`tab-${tab}`}
+      >
         {tab === "account" && (
           <>
             <Account state={state} />
