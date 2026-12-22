@@ -64,6 +64,30 @@ watch the clipboard and has **no keyboard hook**. The mouse modes use a low leve
 thread, and ignore input injected by other programs. Everything goes through `user32.dll` and UI Automation with
 koffi (no PowerShell, no scripts, no extra native modules).
 
+## In the browser (PWA)
+
+The same windows run as a web app, installable on a phone, tablet or computer (Chrome, Edge, Safari on iPhone and
+iPad). XBPM serves it under its own address, `https://<your XBPM>/desktop/`, so there is nothing to type and no CORS:
+open the address, click Sign in, agree in XBPM and you are back in the app. An administrator does nothing extra
+beyond what the desktop app needs (external API on, processes *Available in: desktop*). The login is an OAuth
+redirect with PKCE for the client `xbpm-desktop-web`, which XBPM accepts only on its own origin.
+
+- **Install:** Settings, Application, Install the app (a button where the browser offers it, steps for Safari on
+  iPhone and iPad otherwise). Offline the app opens from its cache and tells you that XBPM cannot be reached.
+- **Works the same:** processes with forms, results, history, tasks (approve, reject, answer), files and images,
+  chats with agents, notifications about results and tasks while the app is open or in the background.
+- **Not available** (needs the operating system): the global shortcut, reading the selection, the octopus next to
+  the pointer, tray, start with the system, pasting the result back, self update.
+- The refresh token lives in the browser's local storage (strict content security policy, scripts of the
+  origin only) and is renewed under a lock, so several tabs never reuse it.
+
+Build and development:
+
+```sh
+npm run dev:web     # http://localhost:5190/desktop/ with /api proxied to XBPM on :8100
+npm run build:web   # dist-web/, which XBPM serves (in the abpm repository: node scripts/sync-desktop-pwa.mjs)
+```
+
 ## Install
 
 ### Windows
@@ -172,6 +196,7 @@ license by Calibrum, the owner of its rights.
 
 ## Po polsku
 
+
 Ośmiornica XBPM na pulpicie. Zaznacz tekst w dowolnej aplikacji, naciśnij skrót, wybierz proces XBPM i odbierz
 wynik: skopiuj go albo wklej w miejsce zaznaczenia.
 
@@ -234,3 +259,20 @@ z `SHA256SUMS.txt` albo przez `gh attestation verify`, a dopuści go po ścieżc
 Nowe wydanie: `npm run release -- patch`.
 
 Aplikacja rozmawia tylko z Twoim serwerem XBPM, bez telemetrii.
+
+### W przeglądarce (PWA)
+
+Te same okna działają jako aplikacja webowa, którą można zainstalować na telefonie, tablecie i komputerze (Chrome,
+Edge, Safari na iPhonie i iPadzie). XBPM serwuje ją pod własnym adresem `https://<twój XBPM>/desktop/`, więc nie ma
+czego wpisywać ani CORS: otwierasz adres, klikasz Zaloguj, wyrażasz zgodę w XBPM i wracasz do aplikacji.
+Administrator nie robi nic ponad to, czego wymaga aplikacja na pulpicie (API zewnętrzne, proces „Dostępny w: pulpit”).
+Logowanie to przekierowanie OAuth z PKCE dla klienta `xbpm-desktop-web`, który XBPM przyjmuje tylko na własnym adresie.
+
+- **Instalacja:** Ustawienia, Aplikacja, Zainstaluj aplikację (przycisk tam, gdzie przeglądarka go daje, w Safari na
+  iPhonie i iPadzie kroki do wykonania). Bez sieci aplikacja otwiera się z pamięci podręcznej i mówi, że XBPM jest
+  nieosiągalny.
+- **Działa tak samo:** procesy z formularzami, wyniki, historia, zadania (zatwierdzanie, odrzucanie, odpowiedzi), pliki i
+  obrazy, rozmowy z agentami, powiadomienia o wynikach i zadaniach, gdy aplikacja jest otwarta albo działa w tle.
+- **Niedostępne** (wymaga systemu): globalny skrót, czytanie zaznaczenia, ośmiornica przy kursorze, zasobnik, start z
+  systemem, wklejanie wyniku z powrotem, samoaktualizacja.
+

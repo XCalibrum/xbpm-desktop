@@ -1,0 +1,66 @@
+/* The browser build: the desktop windows as pages. Safe areas keep the content away from notches and the home bar. */
+body[data-web] {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--sea-deep);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  -webkit-text-size-adjust: 100%;
+}
+body[data-web] #root { height: 100dvh; }
+@media (prefers-color-scheme: light) { body[data-web][data-view=""] { background: #e9f2f7; } }
+
+/* the panel is the home screen: it fills the page, nothing to drag or resize */
+body[data-web][data-view=""] { overflow: hidden; user-select: auto; }
+body[data-web][data-view=""] .panel { border: 0; border-radius: 0; max-width: 760px; margin: 0 auto; height: 100%; }
+body[data-web] .panel header { cursor: default; touch-action: auto; }
+body[data-web] .panel .grip { display: none; }
+body[data-web] .panel textarea, body[data-web] .panel input, body[data-web] .panel select { font-size: 16px; } /* no zoom on focus in iOS */
+
+.web-back {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 8px);
+  left: calc(env(safe-area-inset-left) + 10px);
+  z-index: 20;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--sea-line);
+  background: var(--sea);
+  color: var(--foam);
+  font-weight: 600;
+  cursor: pointer;
+}
+.web-offline {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  margin: 0;
+  padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+  text-align: center;
+  background: #8a5a00;
+  color: #fff;
+}
+
+/* settings: the side column becomes a strip on a narrow screen */
+body[data-web] .titlebar { display: none; }
+body[data-web][data-view="settings"] { overflow: auto; }
+body[data-web][data-view="settings"] .shell { min-height: 100%; height: auto; }
+body[data-web][data-view="settings"] .settings { padding-top: 56px; }
+body[data-web][data-view="chat"], body[data-web][data-view="tasks"] { padding-top: calc(env(safe-area-inset-top) + 44px); }
+body[data-web][data-view="chat"] #root, body[data-web][data-view="tasks"] #root { height: auto; min-height: 100%; }
+body[data-web] .steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+body[data-web] .install { display: flex; align-items: center; gap: 12px; }
+body[data-web] .install img { border-radius: 14px; flex: none; }
+
+@media (max-width: 720px) {
+  body[data-web][data-view="settings"] .shell { flex-direction: column; }
+  body[data-web][data-view="settings"] .side { width: 100%; flex-direction: row; align-items: center; gap: 8px; padding: 56px 10px 8px; overflow-x: auto; }
+  body[data-web][data-view="settings"] .side .brand,
+  body[data-web][data-view="settings"] .side .version { display: none; }
+  body[data-web][data-view="settings"] .side nav { flex-direction: row; margin: 0; }
+  body[data-web][data-view="settings"] .settings { padding: 16px 14px 32px; }
+  body[data-web][data-view="settings"] .web-back { background: transparent; }
+}
+
+[hidden] { display: none !important; }

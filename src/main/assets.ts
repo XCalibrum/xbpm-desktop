@@ -41,5 +41,8 @@ export function isImageType(type: string): boolean {
 }
 
 export function toDataUri(type: string, bytes: Uint8Array): string {
-  return `data:${type};base64,${Buffer.from(bytes).toString("base64")}`;
+  // btoa exists in Node and in the browser (the browser app shares this file)
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return `data:${type};base64,${btoa(binary)}`;
 }

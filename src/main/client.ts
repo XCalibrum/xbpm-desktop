@@ -1,6 +1,6 @@
 import type { Account, AttachmentRef, ChannelProcess, Chat, ChatAgent, ChatBrief, ChatMessage, ChatQuery, OpenTask, Page, RunBrief, RunDetail, TaskDecision, TaskDetail } from "@shared/types";
 import { AppError, serverMessage } from "./errors";
-import { apiBase, refresh, revoke, type FetchFn, type Metadata, type Tokens } from "./oauth";
+import { CLIENT_ID, apiBase, refresh, revoke, type FetchFn, type Metadata, type Tokens } from "./oauthCore";
 
 /** Where the refresh token lives (the system store in the app, memory in tests). */
 export interface TokenVault {
@@ -41,6 +41,10 @@ export class XbpmClient {
     private readonly vault: TokenVault,
     private readonly fetchFn: FetchFn = fetch,
     private readonly now: () => number = Date.now,
+    /** OAuth client of this build (the browser app has its own). */
+    private readonly clientId: string = CLIENT_ID,
+    /** Runs a renewal alone: in the browser several tabs share one refresh token, and XBPM treats a reused one as theft. */
+    private readonly exclusive: <T>(job: () => Promise<T>) => Promise<T> = (job) => job(),
   ) {
     this.base = `${apiBase(meta)}/api/ext/v1`;
   }
@@ -60,18 +64,19 @@ export class XbpmClient {
   }
 
   private renew(): Promise<string> {
-    this.renewing ??= (async () => {
+    this.renewing ??= this.exclusive(async () => {
+      // another tab may have renewed meanwhile: the latest token is the one in the vault
       const current = this.vault.load();
       if (!current) throw new AppError("signedOut");
       try {
-        const tokens = await refresh(this.meta, current, this.fetchFn);
+        const tokens = await refresh(this.meta, current, this.fetchFn, this.clientId);
         this.accept(tokens);
         return tokens.access_token;
       } catch (err) {
         if (err instanceof AppError && err.code === "signedOut") this.forget();
         throw err;
       }
-    })().finally(() => {
+    }).finally(() => {
       this.renewing = null;
     });
     return this.renewing;
@@ -225,6 +230,6 @@ export class XbpmClient {
   async signOut(): Promise<void> {
     const current = this.vault.load();
     this.forget();
-    if (current) await revoke(this.meta, current, this.fetchFn);
+    if (current) await revoke(this.meta, current, this.fetchFn, this.clientId);
   }
 }

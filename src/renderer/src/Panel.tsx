@@ -8,7 +8,7 @@ import { NeuroOctopus } from "./NeuroOctopus";
 import { SeasonLayer } from "./Season";
 import type { Opening } from "./OctopusWindow";
 import type { TextKey } from "@shared/i18n";
-import { bridge, errorText, useT, type T } from "./bridge";
+import { bridge, errorText, isWeb, useT, type T } from "./bridge";
 
 type View = { kind: "list" } | { kind: "form"; process: ChannelProcess } | { kind: "run"; runId: string } | { kind: "background" } | { kind: "history" } | { kind: "agents" };
 
@@ -462,9 +462,11 @@ export function Panel({ state, opening }: { state: AppState; opening: Opening })
         <button type="button" className="icon" aria-label={t("tray.settings")} title={t("tray.settings")} onClick={() => bridge().openSettings()}>
           <Icon name="settings" />
         </button>
-        <button type="button" className="icon" aria-label={t("panel.close")} title={t("panel.close")} onClick={() => bridge().closePanel()}>
-          <Icon name="close" />
-        </button>
+        {!isWeb() && (
+          <button type="button" className="icon" aria-label={t("panel.close")} title={t("panel.close")} onClick={() => bridge().closePanel()}>
+            <Icon name="close" />
+          </button>
+        )}
       </header>
 
       {!signedIn ? (
@@ -522,7 +524,7 @@ export function Panel({ state, opening }: { state: AppState; opening: Opening })
                 e.preventDefault();
                 void att.add(files);
               }}
-              placeholder={t(`panel.placeholder.${state.settings.trigger}` as TextKey, { shortcut: shortcutLabel(state.settings.shortcut, bridge().platform) })}
+              placeholder={isWeb() ? t("web.placeholder") : t(`panel.placeholder.${state.settings.trigger}` as TextKey, { shortcut: shortcutLabel(state.settings.shortcut, bridge().platform) })}
             />
           </label>
           {state.features.files && (

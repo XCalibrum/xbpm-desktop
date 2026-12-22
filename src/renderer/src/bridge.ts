@@ -6,8 +6,12 @@ import type { AppState, BridgeError, Lang } from "@shared/types";
 declare global {
   interface Window {
     xbpm: XbpmBridge;
+    /** The browser build only: the bridge object itself (login error, notification permission). */
+    xbpmWeb?: import("../../web/bridge").WebBridge;
   }
 }
+
+export const isWeb = (): boolean => window.xbpm.platform === "web";
 
 export const bridge = (): XbpmBridge => window.xbpm;
 

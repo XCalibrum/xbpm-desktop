@@ -1,16 +1,24 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { fromKeyPress, label as shortcutLabel } from "@shared/accelerator";
 import { normalizeApp } from "@shared/apps";
-import { LANGS, type TextKey } from "@shared/i18n";
+import { LANGS, translate, type TextKey } from "@shared/i18n";
 import { HISTORY_LIMITS, THEMES, TRIGGERS, type AppState, type Lang, type Theme } from "@shared/types";
 import { SeasonLayer } from "./Season";
 import { NeuroOctopus } from "./NeuroOctopus";
-import { bridge, errorText, useT } from "./bridge";
+import { bridge, errorText, isWeb, useT } from "./bridge";
+import { WebExtras } from "./WebExtras";
+
+const translator = (lang: Lang) => (key: TextKey, params?: Record<string, string | number>) => translate(lang, key, params);
 
 function Account({ state }: { state: AppState }) {
   const t = useT(state.settings.lang);
   const [server, setServer] = useState(state.settings.server);
-  const [problem, setProblem] = useState("");
+  const web = isWeb();
+  // a sign in refused on the way back is shown once (the browser app leaves the page for XBPM and returns)
+  const [problem, setProblem] = useState(() => {
+    const e = window.xbpmWeb?.takeLoginError();
+    return e ? errorText(translator(state.settings.lang), e) : "";
+  });
   const signedIn = state.account !== null;
 
   useEffect(() => setServer(state.settings.server), [state.settings.server]);
@@ -39,7 +47,11 @@ function Account({ state }: { state: AppState }) {
           </div>
           <div className="ready" role="status">
             <strong>{t("settings.ready")}</strong>
-            <p>{t(`settings.ready.${state.settings.trigger}`, { shortcut: shortcutLabel(state.settings.shortcut, bridge().platform) })}</p>
+            {web ? (
+              <p>{t("web.ready")}</p>
+            ) : (
+              <p>{t(`settings.ready.${state.settings.trigger}`, { shortcut: shortcutLabel(state.settings.shortcut, bridge().platform) })}</p>
+            )}
             <button type="button" className="primary" onClick={() => bridge().tryPanel()}>
               {t("settings.try")}
             </button>
@@ -49,9 +61,9 @@ function Account({ state }: { state: AppState }) {
         <form onSubmit={(e) => void signIn(e)} noValidate>
           <div className="welcome">
             <strong>{t("settings.welcome")}</strong>
-            <p>{t("settings.welcomeHelp")}</p>
+            <p>{t(web ? "web.welcomeHelp" : "settings.welcomeHelp")}</p>
           </div>
-          <div className="field">
+          <div className="field" hidden={web}>
             <label htmlFor="server">{t("settings.server")}</label>
             <input
               id="server"
@@ -82,7 +94,7 @@ function Account({ state }: { state: AppState }) {
               </button>
             </div>
           ) : (
-            <button type="submit" className="primary" disabled={!server.trim()}>
+            <button type="submit" className="primary" disabled={!web && !server.trim()}>
               {t("settings.signIn")}
             </button>
           )}
@@ -340,14 +352,18 @@ function AppOptions({ state }: { state: AppState }) {
   return (
     <section aria-labelledby="s-app">
       <h2 id="s-app">{t("settings.app")}</h2>
-      <label className="check">
-        <input type="checkbox" checked={s.autostart} onChange={(e) => void bridge().saveSettings({ autostart: e.target.checked })} />
-        {t("settings.autostart")}
-      </label>
-      <label className="check">
-        <input type="checkbox" checked={s.showOctopus} onChange={(e) => void bridge().saveSettings({ showOctopus: e.target.checked })} />
-        {t("settings.showOctopus")}
-      </label>
+      {!isWeb() && (
+        <>
+          <label className="check">
+            <input type="checkbox" checked={s.autostart} onChange={(e) => void bridge().saveSettings({ autostart: e.target.checked })} />
+            {t("settings.autostart")}
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={s.showOctopus} onChange={(e) => void bridge().saveSettings({ showOctopus: e.target.checked })} />
+            {t("settings.showOctopus")}
+          </label>
+        </>
+      )}
       <label className="check">
         <input type="checkbox" checked={s.seasonEffects} onChange={(e) => void bridge().saveSettings({ seasonEffects: e.target.checked })} />
         {t("settings.seasonEffects")}
@@ -460,7 +476,7 @@ function HistorySettings({ state }: { state: AppState }) {
             </option>
           ))}
         </select>
-        <small id="history-help">{t("settings.historyHelp")}</small>
+        <small id="history-help">{t(isWeb() ? "web.historyHelp" : "settings.historyHelp")}</small>
       </div>
       <div className="row">
         <button
@@ -495,12 +511,14 @@ const ICONS: Record<Tab, string> = {
 export function SettingsWindow({ state }: { state: AppState }) {
   const t = useT(state.settings.lang);
   const [tab, setTab] = useState<Tab>("account");
-  const tabs: [Tab, string][] = [
+  const all: [Tab, string][] = [
     ["account", t("settings.account")],
     ["calling", t("settings.calling")],
     ["app", t("settings.app")],
     ["update", t("settings.updates")],
   ];
+  // calling (shortcut, selection) and updates belong to the desktop app
+  const tabs = isWeb() ? all.filter(([id]) => id === "account" || id === "app") : all;
   const move = (e: KeyboardEvent<HTMLButtonElement>) => {
     const step = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 0;
     if (!step) return;
@@ -554,6 +572,7 @@ export function SettingsWindow({ state }: { state: AppState }) {
         {tab === "app" && (
           <>
             <AppOptions state={state} />
+            {isWeb() && <WebExtras state={state} />}
             <HistorySettings state={state} />
           </>
         )}
