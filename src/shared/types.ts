@@ -169,6 +169,16 @@ export interface OpenTask {
   created_at: string;
   /** The task in XBPM, opened in the browser. */
   url: string;
+  /** Who took the task, null when free. Missing with an XBPM older than task claims. */
+  claim?: TaskClaim | null;
+}
+
+/** "I'll take it": who has the task and since when. It lapses after 30 minutes without activity. */
+export interface TaskClaim {
+  user_id: string;
+  name: string;
+  since: string;
+  mine: boolean;
 }
 
 /** A field of the form of a task (the server sends only what the app can show). */

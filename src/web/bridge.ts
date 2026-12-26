@@ -20,6 +20,7 @@ import {
   type Page,
   type Result,
   type StartRequest,
+  type TaskClaim,
   type TaskDecision,
   type TaskDetail,
   type TrackedRun,
@@ -485,6 +486,22 @@ export class WebBridge implements XbpmBridge {
       await (await this.ensureClient()).decide(id, decision);
       this.tasks.pollNow();
       return ok(null);
+    } catch (err) {
+      return fail(err);
+    }
+  };
+
+  claimTask = async (id: string, takeFrom?: string): Promise<Result<TaskClaim | null>> => {
+    try {
+      return ok(await (await this.ensureClient()).claim(id, takeFrom));
+    } catch (err) {
+      return fail(err);
+    }
+  };
+
+  releaseTask = async (id: string): Promise<Result<TaskClaim | null>> => {
+    try {
+      return ok(await (await this.ensureClient()).release(id));
     } catch (err) {
       return fail(err);
     }

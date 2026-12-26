@@ -1,4 +1,4 @@
-import type { Account, AppState, AssetResult, AttachmentRef, Capture, ChannelProcess, Chat, ChatAgent, ChatBrief, ChatEvent, ChatMessage, ChatQuery, HistoryEntry, OpenTask, Page, Result, Settings, StartRequest, TaskDecision, TaskDetail, TrackedRun } from "./types";
+import type { Account, AppState, AssetResult, AttachmentRef, Capture, ChannelProcess, Chat, ChatAgent, ChatBrief, ChatEvent, ChatMessage, ChatQuery, HistoryEntry, OpenTask, Page, Result, Settings, StartRequest, TaskClaim, TaskDecision, TaskDetail, TrackedRun } from "./types";
 
 /** IPC channel names. Every invoke handler checks that the call comes from one of the app's own pages. */
 export const CH = {
@@ -37,6 +37,8 @@ export const CH = {
   tasksList: "tasks:list",
   taskGet: "tasks:get",
   taskDecide: "tasks:decide",
+  taskClaim: "tasks:claim",
+  taskRelease: "tasks:release",
   taskOpen: "tasks:open",
   taskTarget: "tasks:target",
   openLink: "link:open",
@@ -123,6 +125,9 @@ export interface XbpmBridge {
   listTasks(): Promise<Result<OpenTask[]>>;
   getTask(id: string): Promise<Result<TaskDetail>>;
   decideTask(id: string, decision: TaskDecision): Promise<Result<null>>;
+  /** Takes the task (again: keeps it). `takeFrom` takes it over from the person shown. Gives who has it now. */
+  claimTask(id: string, takeFrom?: string): Promise<Result<TaskClaim | null>>;
+  releaseTask(id: string): Promise<Result<TaskClaim | null>>;
   /** Opens a link of a task in the browser (http, https and mail only). */
   openLink(url: string): Promise<void>;
   /** Fetches an image of a task in the main process and returns an address safe to show. */

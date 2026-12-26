@@ -29,7 +29,8 @@ After turning them on, sign in to the app again, because they need new consent.
 - **Tasks in the app.** The octopus panel gets a Tasks button with a count, and a notification opens the task in the
   app. A task is shown as a formatted page (headings, tables, links, pictures). Approvals and data to check are
   approved or rejected (a reason is required when rejecting), a question of an agent is answered. Tasks with a form
-  to fill in open in XBPM. Content is untrusted: HTML is cleaned, pictures are fetched and checked by the main
+  to fill in open in XBPM. In a team, **I'll take it** tells the others who works on a task, the list shows who has it,
+  and it can be released or taken over (it lapses after 30 minutes without activity). Content is untrusted: HTML is cleaned, pictures are fetched and checked by the main
   process (raster images only, https outside the local network, up to 5 MB), links open in the browser.
 - **Files and images in the prompt.** Paste (`Ctrl+V`) a screenshot, an image or files copied in the file manager
   into the text field of the panel. Each is uploaded at once (up to 10 files of 10 MB) and goes to the agent with the
@@ -217,7 +218,9 @@ Zadania, pliki i rozmowy z agentami włącza administrator XBPM (Ustawienia, Sys
 potem trzeba zalogować się w aplikacji ponownie, bo to nowa zgoda. **Zadania w aplikacji**: w panelu jest przycisk
 Zadania z licznikiem, a powiadomienie otwiera zadanie w aplikacji. Treść jest ładną stroną (nagłówki, tabele, linki,
 zdjęcia). Akceptację i dane do sprawdzenia zatwierdzasz albo odrzucasz (odrzucenie wymaga uwag), na pytanie agenta
-odpowiadasz, a zadania z formularzem otwierasz w XBPM. Treść jest traktowana jak niezaufana: HTML jest czyszczony,
+odpowiadasz, a zadania z formularzem otwierasz w XBPM. Gdy zadanie może wziąć kilka osób, przycisk **Biorę to**
+pokazuje innym, kto nad nim pracuje. Widać to też na liście, a zadanie można oddać albo przejąć (samo się zwalnia po
+30 minutach bez aktywności). Treść jest traktowana jak niezaufana: HTML jest czyszczony,
 zdjęcia pobiera i sprawdza proces główny, linki otwierają się w przeglądarce. **Pliki i obrazy w poleceniu**: wklej
 (`Ctrl+V`) zrzut ekranu, obraz albo pliki skopiowane w Eksploratorze do pola tekstu w panelu. Każdy plik idzie do
 XBPM od razu (do 10 plików po 10 MB) i trafia do agenta w jego katalogu roboczym. **Rozmowy z agentami**: w panelu

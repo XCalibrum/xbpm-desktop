@@ -1,4 +1,4 @@
-import type { Account, AttachmentRef, ChannelProcess, Chat, ChatAgent, ChatBrief, ChatMessage, ChatQuery, OpenTask, Page, RunBrief, RunDetail, TaskDecision, TaskDetail } from "@shared/types";
+import type { Account, AttachmentRef, ChannelProcess, Chat, ChatAgent, ChatBrief, ChatMessage, ChatQuery, OpenTask, Page, RunBrief, RunDetail, TaskClaim, TaskDecision, TaskDetail } from "@shared/types";
 import { AppError, serverMessage } from "./errors";
 import { CLIENT_ID, apiBase, refresh, revoke, type FetchFn, type Metadata, type Tokens } from "./oauthCore";
 
@@ -124,7 +124,7 @@ export class XbpmClient {
       const err = await serverMessage(res);
       // the consent lacks the scope (signed in before the app asked for it): signing in again fixes it
       if (res.status === 403 && err?.code === "ext.scope") throw new AppError("scope");
-      if (err?.message) throw new AppError("server.message", { message: err.message });
+      if (err?.message) throw new AppError("server.message", { message: err.message, ...(err.code ? { code: err.code } : {}) });
       throw new AppError("http", { status: String(res.status) });
     }
     return res;
@@ -171,6 +171,17 @@ export class XbpmClient {
   /** Approve, reject or answer a task. */
   async decide(id: string, body: TaskDecision): Promise<void> {
     await this.request<unknown>("POST", `/tasks/${encodeURIComponent(id)}/decision`, body);
+  }
+
+  /** "I'll take it". Calling it again keeps the task, `takeFrom` takes it over from that person. */
+  async claim(id: string, takeFrom?: string): Promise<TaskClaim | null> {
+    const body = takeFrom ? { take_from: takeFrom } : {};
+    return (await this.request<{ claim: TaskClaim | null }>("POST", `/tasks/${encodeURIComponent(id)}/claim`, body)).claim;
+  }
+
+  /** Gives the task back (only one's own). */
+  async release(id: string): Promise<TaskClaim | null> {
+    return (await this.request<{ claim: TaskClaim | null }>("DELETE", `/tasks/${encodeURIComponent(id)}/claim`)).claim;
   }
 
   /** A file for the prompt of a run (needs the files feature turned on in XBPM). */

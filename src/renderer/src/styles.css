@@ -436,6 +436,7 @@ body[data-view="tasks"] { background: linear-gradient(180deg, var(--sea) 0%, var
 .tasks .run-link .sub { color: var(--foam-muted); font-size: 12px; }
 .tasks textarea { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--sea-line); background: rgb(0 0 0 / 0.25); resize: vertical; }
 .tasks .actions .spacer { flex: 1; }
+.tasks .claim-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .tasks .actions button { display: inline-flex; align-items: center; gap: 6px; }
 .tasks .actions .ico { width: 16px; height: 16px; }
 button.danger { border-color: var(--danger) !important; color: var(--danger); }

@@ -139,3 +139,30 @@ describe("XbpmClient", () => {
     await expect(client.me()).rejects.toMatchObject({ code: "signedOut" });
   });
 });
+
+describe("claiming a task", () => {
+  it("takes, takes over and releases with the right calls, and passes the error code on", async () => {
+    const calls: { method: string; url: string; body: unknown }[] = [];
+    let refuse = false;
+    const fetchFn = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url === META.token_endpoint) return new Response(JSON.stringify({ access_token: "A", refresh_token: "R2", expires_in: 900 }), { status: 200 });
+      calls.push({ method: init?.method ?? "GET", url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      if (refuse) return new Response(JSON.stringify({ error: { code: "human.claimed", message: "Zadanie ma teraz: Jan." } }), { status: 409 });
+      return new Response(JSON.stringify({ id: "t 1", claim: init?.method === "DELETE" ? null : { user_id: "u1" } }), { status: 200 });
+    }) as typeof fetch;
+    const client = new XbpmClient(META, { load: () => "R1", save: () => undefined }, fetchFn);
+
+    expect(await client.claim("t 1")).toEqual({ user_id: "u1" });
+    await client.claim("t 1", "u2");
+    expect(await client.release("t 1")).toBeNull();
+    const path = `${calls[0]!.url.split("/tasks/")[0]}/tasks/t%201/claim`;
+    expect(calls).toEqual([
+      { method: "POST", url: path, body: {} },
+      { method: "POST", url: path, body: { take_from: "u2" } },
+      { method: "DELETE", url: path, body: undefined },
+    ]);
+    refuse = true;
+    await expect(client.claim("t 1")).rejects.toMatchObject({ code: "server.message", params: { code: "human.claimed" } });
+  });
+});

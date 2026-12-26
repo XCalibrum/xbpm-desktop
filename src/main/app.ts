@@ -42,6 +42,7 @@ import {
   type ChatQuery,
   type Features,
   type Page,
+  type TaskClaim,
   type TaskDecision,
   type TaskDetail,
   type Capture,
@@ -1079,6 +1080,15 @@ export class DesktopApp {
     }
   }
 
+  private async claimTask(id: string, change: (client: XbpmClient) => Promise<TaskClaim | null>): Promise<Result<TaskClaim | null>> {
+    try {
+      const client = await this.ensureClient();
+      return ok(await change(client));
+    } catch (err) {
+      return fail(err);
+    }
+  }
+
   /** A link inside a task, clicked by the person: only web and mail addresses leave the app. */
   private openTaskLink(raw: string): void {
     try {
@@ -1336,6 +1346,10 @@ export class DesktopApp {
         ...(d?.decision === "approve" || d?.decision === "reject" ? { decision: d.decision } : {}),
       }),
     );
+    handle(CH.taskClaim, (id: string, takeFrom?: string) =>
+      this.claimTask(str(id, 64), (c) => c.claim(str(id, 64), typeof takeFrom === "string" ? takeFrom.slice(0, 36) : undefined)),
+    );
+    handle(CH.taskRelease, (id: string) => this.claimTask(str(id, 64), (c) => c.release(str(id, 64))));
     handle(CH.taskTarget, () => {
       const id = this.pendingTask;
       this.pendingTask = null;
