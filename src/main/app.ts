@@ -1072,6 +1072,7 @@ export class DesktopApp {
   private async decideTask(id: string, decision: TaskDecision): Promise<Result<null>> {
     try {
       const client = await this.ensureClient();
+      client.language = this.store.get().lang;
       await client.decide(id, decision);
       this.tasks.pollNow();
       return ok(null);
@@ -1083,6 +1084,7 @@ export class DesktopApp {
   private async claimTask(id: string, change: (client: XbpmClient) => Promise<TaskClaim | null>): Promise<Result<TaskClaim | null>> {
     try {
       const client = await this.ensureClient();
+      client.language = this.store.get().lang;
       return ok(await change(client));
     } catch (err) {
       return fail(err);
@@ -1350,6 +1352,7 @@ export class DesktopApp {
       this.claimTask(str(id, 64), (c) => c.claim(str(id, 64), typeof takeFrom === "string" ? takeFrom.slice(0, 36) : undefined)),
     );
     handle(CH.taskRelease, (id: string) => this.claimTask(str(id, 64), (c) => c.release(str(id, 64))));
+    handle(CH.taskRenew, (id: string) => this.claimTask(str(id, 64), (c) => c.renewClaim(str(id, 64))));
     handle(CH.taskTarget, () => {
       const id = this.pendingTask;
       this.pendingTask = null;

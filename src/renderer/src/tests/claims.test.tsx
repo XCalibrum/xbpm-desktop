@@ -113,6 +113,20 @@ describe("taking a task", () => {
     expect(fake.bridge.claimTask.mock.calls.length).toBe(after);
   });
 
+  it("keeps the claim with renew, which never takes a released task", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const fake = await open({ ...TASK, shared: true, claim: MINE });
+    fake.bridge.renewTask.mockResolvedValue({ ok: true, value: MINE });
+    await act(() => vi.advanceTimersByTimeAsync(CLAIM_BEAT_MS));
+    expect(fake.bridge.renewTask).toHaveBeenCalledWith("t1");
+    expect(fake.bridge.claimTask).not.toHaveBeenCalled();
+  });
+
+  it("does not offer to take a task only one person can decide", async () => {
+    await open({ ...TASK, shared: false });
+    expect(screen.queryByRole("button", { name: "Biorę to" })).toBeNull();
+  });
+
   it("shows nothing about claims with an older XBPM", async () => {
     const old: TaskDetail = { ...TASK };
     delete old.claim;

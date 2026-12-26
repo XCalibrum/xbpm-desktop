@@ -39,6 +39,7 @@ export const CH = {
   taskDecide: "tasks:decide",
   taskClaim: "tasks:claim",
   taskRelease: "tasks:release",
+  taskRenew: "tasks:renew",
   taskOpen: "tasks:open",
   taskTarget: "tasks:target",
   openLink: "link:open",
@@ -128,6 +129,8 @@ export interface XbpmBridge {
   /** Takes the task (again: keeps it). `takeFrom` takes it over from the person shown. Gives who has it now. */
   claimTask(id: string, takeFrom?: string): Promise<Result<TaskClaim | null>>;
   releaseTask(id: string): Promise<Result<TaskClaim | null>>;
+  /** Keeps the own claim (XBPM that sends `shared`): a released task stays free. */
+  renewTask(id: string): Promise<Result<TaskClaim | null>>;
   /** Opens a link of a task in the browser (http, https and mail only). */
   openLink(url: string): Promise<void>;
   /** Fetches an image of a task in the main process and returns an address safe to show. */

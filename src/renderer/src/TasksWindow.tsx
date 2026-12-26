@@ -46,8 +46,8 @@ function TaskView({ id, state, t, onBack, onDone }: { id: string; state: AppStat
     const before = current.current;
     if (!r.ok || !before || before.id !== r.value.id) return null;
     if (before.status === "open" && r.value.status !== "open") setGone(true);
-    const { claim, status, can_decide } = r.value;
-    setTask((t) => (t && t.id === id ? { ...t, claim, status, can_decide } : t));
+    const { claim, status, can_decide, shared } = r.value;
+    setTask((t) => (t && t.id === id ? { ...t, claim, status, can_decide, shared } : t));
     return r.value;
   }, [id]);
 
@@ -61,9 +61,10 @@ function TaskView({ id, state, t, onBack, onDone }: { id: string; state: AppStat
     };
     const beat = async () => {
       const next = await refresh();
-      // taking it again keeps it, and only a claim that is still one's own is extended
+      // only a claim that is still one's own is extended
       if (next?.status === "open" && next.claim?.mine && document.visibilityState !== "hidden" && Date.now() - touched.current < IDLE_MS)
-        await bridge().claimTask(id);
+        // an older XBPM (no `shared`) has no renew: there taking it again keeps it
+        await (next.shared === undefined ? bridge().claimTask(id) : bridge().renewTask(id));
     };
     const focus = () => void refresh();
     window.addEventListener("pointerdown", touch, true);
@@ -179,7 +180,7 @@ function TaskView({ id, state, t, onBack, onDone }: { id: string; state: AppStat
         </p>
       </div>
       {open && !sent && task.claim !== undefined && (
-        <ClaimBar claim={task.claim} canDecide={task.can_decide} busy={busy} lang={state.settings.lang} t={t} onTake={(from) => void changeClaim("take", from)} onRelease={() => void changeClaim("release")} />
+        <ClaimBar claim={task.claim} canTake={task.can_decide && task.shared !== false} canDecide={task.can_decide} busy={busy} lang={state.settings.lang} t={t} onTake={(from) => void changeClaim("take", from)} onRelease={() => void changeClaim("release")} />
       )}
       {task.body ? <Rich markdown={task.body} t={t} /> : null}
       {task.form && (open || gone) && !sent && (

@@ -483,7 +483,9 @@ export class WebBridge implements XbpmBridge {
 
   decideTask = async (id: string, decision: TaskDecision): Promise<Result<null>> => {
     try {
-      await (await this.ensureClient()).decide(id, decision);
+      const client = await this.ensureClient();
+      client.language = this.settings.get().lang;
+      await client.decide(id, decision);
       this.tasks.pollNow();
       return ok(null);
     } catch (err) {
@@ -491,21 +493,19 @@ export class WebBridge implements XbpmBridge {
     }
   };
 
-  claimTask = async (id: string, takeFrom?: string): Promise<Result<TaskClaim | null>> => {
-    try {
-      return ok(await (await this.ensureClient()).claim(id, takeFrom));
-    } catch (err) {
-      return fail(err);
-    }
-  };
+  claimTask = (id: string, takeFrom?: string): Promise<Result<TaskClaim | null>> => this.changeClaim((c) => c.claim(id, takeFrom));
+  releaseTask = (id: string): Promise<Result<TaskClaim | null>> => this.changeClaim((c) => c.release(id));
+  renewTask = (id: string): Promise<Result<TaskClaim | null>> => this.changeClaim((c) => c.renewClaim(id));
 
-  releaseTask = async (id: string): Promise<Result<TaskClaim | null>> => {
+  private async changeClaim(change: (client: XbpmClient) => Promise<TaskClaim | null>): Promise<Result<TaskClaim | null>> {
     try {
-      return ok(await (await this.ensureClient()).release(id));
+      const client = await this.ensureClient();
+      client.language = this.settings.get().lang;
+      return ok(await change(client));
     } catch (err) {
       return fail(err);
     }
-  };
+  }
 
   openLink = async (raw: string): Promise<void> => {
     try {

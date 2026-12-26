@@ -49,6 +49,7 @@ const bridge: XbpmBridge = {
   decideTask: (id, decision) => ipcRenderer.invoke(CH.taskDecide, id, decision),
   claimTask: (id, takeFrom) => ipcRenderer.invoke(CH.taskClaim, id, takeFrom),
   releaseTask: (id) => ipcRenderer.invoke(CH.taskRelease, id),
+  renewTask: (id) => ipcRenderer.invoke(CH.taskRenew, id),
   openLink: (url) => ipcRenderer.invoke(CH.openLink, url),
   asset: (src) => ipcRenderer.invoke(CH.asset, src),
   upload: (file) => ipcRenderer.invoke(CH.upload, file),

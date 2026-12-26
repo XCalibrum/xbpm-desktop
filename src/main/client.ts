@@ -34,6 +34,8 @@ const EARLY_MS = 60_000;
 export class XbpmClient {
   private access: { token: string; expiresAt: number } | null = null;
   private renewing: Promise<string> | null = null;
+  /** Language of the app (`pl`, `en`), sent with each request. */
+  language = "";
   private readonly base: string;
 
   constructor(
@@ -93,6 +95,8 @@ export class XbpmClient {
         method,
         headers: {
           Authorization: `Bearer ${token}`,
+          // XBPM words some of its errors in the language of the app
+          ...(this.language ? { "Accept-Language": this.language } : {}),
           Accept: form || path.startsWith("/files/") ? "*/*" : "application/json",
           // a form sets its own Content-Type with the boundary
           ...(body === undefined || form ? {} : { "Content-Type": "application/json" }),
@@ -177,6 +181,11 @@ export class XbpmClient {
   async claim(id: string, takeFrom?: string): Promise<TaskClaim | null> {
     const body = takeFrom ? { take_from: takeFrom } : {};
     return (await this.request<{ claim: TaskClaim | null }>("POST", `/tasks/${encodeURIComponent(id)}/claim`, body)).claim;
+  }
+
+  /** Keeps the own claim while the task is open. Never takes a task again (released, taken over). */
+  async renewClaim(id: string): Promise<TaskClaim | null> {
+    return (await this.request<{ claim: TaskClaim | null }>("POST", `/tasks/${encodeURIComponent(id)}/claim/renew`, {})).claim;
   }
 
   /** Gives the task back (only one's own). */

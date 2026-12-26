@@ -215,6 +215,8 @@ export interface TaskDetail extends OpenTask {
   body: string;
   status: string;
   can_decide: boolean;
+  /** More than one person can decide it (only then "I'll take it" makes sense). Missing with an older XBPM. */
+  shared?: boolean;
   /** Decided in this app (approval, question, review). Other kinds are filled in in XBPM. */
   inline: boolean;
   allow_reject: boolean;

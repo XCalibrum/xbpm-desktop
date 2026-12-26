@@ -130,6 +130,7 @@ export function installBridge(state: AppState) {
     asset: vi.fn(async (_src: string): Promise<AssetResult> => ({ ok: false })),
     claimTask: vi.fn(async (_id: string, _takeFrom?: string): Promise<Result<TaskClaim | null>> => ({ ok: true, value: null })),
     releaseTask: vi.fn(async (_id: string): Promise<Result<TaskClaim | null>> => ({ ok: true, value: null })),
+    renewTask: vi.fn(async (_id: string): Promise<Result<TaskClaim | null>> => ({ ok: true, value: null })),
     closeTasks: vi.fn(),
     pinPanel: vi.fn((_pinned: boolean) => {}),
     pickFiles: vi.fn(async (): Promise<PickedFile[]> => []),

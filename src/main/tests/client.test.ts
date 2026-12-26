@@ -162,6 +162,9 @@ describe("claiming a task", () => {
       { method: "POST", url: path, body: { take_from: "u2" } },
       { method: "DELETE", url: path, body: undefined },
     ]);
+    client.language = "en";
+    await client.renewClaim("t 1");
+    expect(calls.at(-1)).toEqual({ method: "POST", url: `${path}/renew`, body: {} });
     refuse = true;
     await expect(client.claim("t 1")).rejects.toMatchObject({ code: "server.message", params: { code: "human.claimed" } });
   });
