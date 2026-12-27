@@ -1154,6 +1154,25 @@ export class DesktopApp {
     }
   }
 
+  // --- remotes (Pilot add-on) ------------------------------------------------------------------------------
+
+  /** Runs a call of the remotes view: signed in, the add-on there and allowed for this person. */
+  private async withPilot<T>(fn: (client: XbpmClient) => Promise<T>): Promise<Result<T>> {
+    try {
+      const client = await this.ensureClient();
+      await this.refreshFeatures(client);
+      if (!this.features().pilot) throw new AppError("pilotOff");
+      client.language = this.store.get().lang;
+      return ok(await fn(client));
+    } catch (err) {
+      if (err instanceof AppError && err.code === "signedOut") {
+        this.account = null;
+        this.broadcast();
+      }
+      return fail(err);
+    }
+  }
+
   // --- chats with agents -----------------------------------------------------------------------------------
 
   /** Runs a call of the chat windows: signed in, agents turned on by the administrator. */
@@ -1365,6 +1384,16 @@ export class DesktopApp {
       if (!this.trusted(e)) throw new Error("untrusted sender");
       return this.pickFiles(BrowserWindow.fromWebContents(e.sender));
     });
+    handle(CH.pilotList, (q: string, offset: number) =>
+      this.withPilot((c) => c.pilots(str(q, 100), Number.isInteger(offset) && offset >= 0 ? offset : 0)),
+    );
+    handle(CH.pilotGet, (id: string) => this.withPilot((c) => c.pilot(str(id, 36))));
+    handle(CH.pilotPress, (id: string, elementId: string, seen: string) =>
+      this.withPilot((c) => c.pressPilot(str(id, 36), str(elementId, 40), str(seen, 64))),
+    );
+    handle(CH.pilotActivity, (kind: string, runId: string) =>
+      this.withPilot((c) => c.pilotActivity(kind === "agent" ? "agent" : "process", str(runId, 36))),
+    );
     handle(CH.agentsList, (q: string, offset: number) => this.listAgents(str(q, 100), Number.isInteger(offset) && offset >= 0 ? offset : 0));
     handle(CH.chatList, (query: ChatQuery) =>
       this.listChats({

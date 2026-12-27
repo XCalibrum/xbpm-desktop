@@ -1,4 +1,4 @@
-import type { Account, AttachmentRef, ChannelProcess, Chat, ChatAgent, ChatBrief, ChatMessage, ChatQuery, OpenTask, Page, RunBrief, RunDetail, TaskClaim, TaskDecision, TaskDetail } from "@shared/types";
+import type { Account, AttachmentRef, ChannelProcess, Chat, ChatAgent, ChatBrief, ChatMessage, ChatQuery, OpenTask, Page, Pilot, PilotActivity, PilotBrief, PilotPress, RunBrief, RunDetail, TaskClaim, TaskDecision, TaskDetail } from "@shared/types";
 import { AppError, serverMessage } from "./errors";
 import { CLIENT_ID, apiBase, refresh, revoke, type FetchFn, type Metadata, type Tokens } from "./oauthCore";
 
@@ -25,6 +25,9 @@ export interface UploadFile {
 
 /** Renew the access token this long before it expires. */
 const EARLY_MS = 60_000;
+/** A press may wait for a slow tool on the server. */
+const PRESS_TIMEOUT_MS = 180_000;
+const PILOT = "/addons/pilot";
 
 /**
  * XBPM external API (`/api/ext/v1`) on behalf of the signed in person. The access token stays in memory only.
@@ -89,7 +92,7 @@ export class XbpmClient {
     this.vault.save(null);
   }
 
-  private async send(method: string, path: string, body: unknown, token: string, form?: FormData): Promise<Response> {
+  private async send(method: string, path: string, body: unknown, token: string, form?: FormData, timeout?: number): Promise<Response> {
     try {
       return await this.fetchFn(`${this.base}${path}`, {
         method,
@@ -102,23 +105,23 @@ export class XbpmClient {
           ...(body === undefined || form ? {} : { "Content-Type": "application/json" }),
         },
         body: form ?? (body === undefined ? undefined : JSON.stringify(body)),
-        signal: AbortSignal.timeout(form ? 120_000 : 30_000),
+        signal: AbortSignal.timeout(timeout ?? (form ? 120_000 : 30_000)),
       });
     } catch {
       throw new AppError("network", { server: new URL(this.base).host });
     }
   }
 
-  async request<T>(method: string, path: string, body?: unknown, form?: FormData): Promise<T> {
-    return (await this.exec(method, path, body, form)).json() as Promise<T>;
+  async request<T>(method: string, path: string, body?: unknown, form?: FormData, timeout?: number): Promise<T> {
+    return (await this.exec(method, path, body, form, timeout)).json() as Promise<T>;
   }
 
-  private async exec(method: string, path: string, body?: unknown, form?: FormData): Promise<Response> {
-    let res = await this.send(method, path, body, await this.token(), form);
+  private async exec(method: string, path: string, body?: unknown, form?: FormData, timeout?: number): Promise<Response> {
+    let res = await this.send(method, path, body, await this.token(), form, timeout);
     if (res.status === 401) {
       // the access token was refused (consent taken back, password changed): one renewal decides
       this.access = null;
-      res = await this.send(method, path, body, await this.renew(), form);
+      res = await this.send(method, path, body, await this.renew(), form, timeout);
       if (res.status === 401) {
         this.forget();
         throw new AppError("signedOut");
@@ -244,6 +247,25 @@ export class XbpmClient {
 
   async deleteChat(chatId: string): Promise<void> {
     await this.exec("DELETE", `/conversations/${encodeURIComponent(chatId)}`);
+  }
+
+  // --- remotes of the Pilot add-on (needs the pilot feature) ----------------------------------------------
+
+  pilots(q: string, offset: number, limit = 50): Promise<Page<PilotBrief>> {
+    const query = new URLSearchParams({ q, offset: String(offset), limit: String(limit) });
+    return this.request<Page<PilotBrief>>("GET", `${PILOT}/pilots?${query.toString()}`);
+  }
+
+  pilot(id: string): Promise<Pilot> {
+    return this.request<Pilot>("GET", `${PILOT}/pilots/${encodeURIComponent(id)}`);
+  }
+
+  pressPilot(id: string, elementId: string, seen: string): Promise<PilotPress> {
+    return this.request<PilotPress>("POST", `${PILOT}/pilots/${encodeURIComponent(id)}/press`, { element_id: elementId, seen }, undefined, PRESS_TIMEOUT_MS);
+  }
+
+  pilotActivity(kind: "process" | "agent", runId: string): Promise<PilotActivity> {
+    return this.request<PilotActivity>("GET", `${PILOT}/activity/${kind}/${encodeURIComponent(runId)}`);
   }
 
   /** Sign out: XBPM forgets the refresh token, the app forgets both tokens. */

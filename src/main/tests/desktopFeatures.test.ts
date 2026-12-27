@@ -60,6 +60,7 @@ describe("scopesFor", () => {
       "processes.read runs.start runs.read tasks.read tasks.decide files.write",
     );
     expect(scopesFor(meta(["tasks.read", "agents.chat"]))).toBe("processes.read runs.start runs.read tasks.read agents.chat");
+    expect(scopesFor(meta(["pilots.use"]))).toBe("processes.read runs.start runs.read pilots.use");
   });
 });
 

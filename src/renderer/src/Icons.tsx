@@ -18,6 +18,7 @@ const PATHS = {
   stop: "M7 7h10v10H7z",
   plus: "M12 5v14M5 12h14",
   send: "M4 12l16-8-6 16-3-7z",
+  remote: "M8 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM12 7.5h.01M9.5 12h.01M14.5 12h.01M9.5 16h.01M14.5 16h.01",
 } as const;
 
 export type IconName = keyof typeof PATHS;

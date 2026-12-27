@@ -44,6 +44,14 @@ After turning them on, sign in to the app again, because they need new consent.
 
 The app talks only to your XBPM server, through the public API `/api/ext/v1`. No telemetry.
 
+### Remotes (the Pilot add-on)
+
+When the XBPM server has the **Pilot** add-on enabled and you have the remotes permission, the panel gets a Pilot
+button: pick a remote and press its buttons. The action runs on the server with your rights, and the app shows what is
+happening (process steps, the agent answer or the tool result). Remotes are built in XBPM in the browser. A button that
+starts a process or an agent works here only when it is available in the desktop app. Signed in before this? The app
+asks you to sign in again once.
+
 ### Ways to call it
 
 Chosen in Settings. The keyboard shortcut works in every mode.
@@ -262,6 +270,14 @@ z `SHA256SUMS.txt` albo przez `gh attestation verify`, a dopuści go po ścieżc
 Nowe wydanie: `npm run release -- patch`.
 
 Aplikacja rozmawia tylko z Twoim serwerem XBPM, bez telemetrii.
+
+### Piloty (dodatek Pilot)
+
+Gdy na serwerze XBPM jest włączony dodatek **Pilot** i masz uprawnienie do pilotów, w panelu pojawia się przycisk
+Pilot: wybierasz pilota i naciskasz przyciski. Akcja wykonuje się na serwerze z Twoimi prawami, a aplikacja pokazuje,
+co się dzieje (kroki procesu, odpowiedź agenta albo wynik narzędzia). Piloty układasz w XBPM w przeglądarce. Przycisk
+uruchamiający proces albo agenta działa tu tylko, gdy są dostępne w aplikacji na pulpicie. Po wcześniejszym logowaniu
+aplikacja raz poprosi o ponowne zalogowanie.
 
 ### W przeglądarce (PWA)
 

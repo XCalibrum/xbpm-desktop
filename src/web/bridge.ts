@@ -18,6 +18,10 @@ import {
   type HistoryEntry,
   type OpenTask,
   type Page,
+  type Pilot,
+  type PilotActivity,
+  type PilotBrief,
+  type PilotPress,
   type Result,
   type StartRequest,
   type TaskClaim,
@@ -567,6 +571,29 @@ export class WebBridge implements XbpmBridge {
   };
 
   pinPanel = (): void => undefined;
+
+  // --- remotes (Pilot add-on) -----------------------------------------------------------------------------
+
+  private async withPilot<T>(fn: (client: XbpmClient) => Promise<T>): Promise<Result<T>> {
+    try {
+      const client = await this.ensureClient();
+      await this.refreshFeatures(client);
+      if (!this.features().pilot) throw new AppError("pilotOff");
+      client.language = this.settings.get().lang;
+      return ok(await fn(client));
+    } catch (err) {
+      if (err instanceof AppError && err.code === "signedOut") {
+        this.remember(null);
+        this.broadcast();
+      }
+      return fail(err);
+    }
+  }
+
+  listPilots = (q: string, offset: number): Promise<Result<Page<PilotBrief>>> => this.withPilot((c) => c.pilots(q, offset));
+  getPilot = (id: string): Promise<Result<Pilot>> => this.withPilot((c) => c.pilot(id));
+  pressPilot = (id: string, elementId: string, seen: string): Promise<Result<PilotPress>> => this.withPilot((c) => c.pressPilot(id, elementId, seen));
+  pilotActivity = (kind: "process" | "agent", runId: string): Promise<Result<PilotActivity>> => this.withPilot((c) => c.pilotActivity(kind, runId));
 
   // --- chats ----------------------------------------------------------------------------------------------
 

@@ -1,4 +1,4 @@
-import type { Account, AppState, AssetResult, AttachmentRef, Capture, ChannelProcess, Chat, ChatAgent, ChatBrief, ChatEvent, ChatMessage, ChatQuery, HistoryEntry, OpenTask, Page, Result, Settings, StartRequest, TaskClaim, TaskDecision, TaskDetail, TrackedRun } from "./types";
+import type { Account, AppState, AssetResult, AttachmentRef, Capture, ChannelProcess, Chat, ChatAgent, ChatBrief, ChatEvent, ChatMessage, ChatQuery, HistoryEntry, OpenTask, Page, Pilot, PilotActivity, PilotBrief, PilotPress, Result, Settings, StartRequest, TaskClaim, TaskDecision, TaskDetail, TrackedRun } from "./types";
 
 /** IPC channel names. Every invoke handler checks that the call comes from one of the app's own pages. */
 export const CH = {
@@ -59,6 +59,10 @@ export const CH = {
   chatDelete: "chat:delete",
   chatWatch: "chat:watch",
   chatEvent: "chat-event",
+  pilotList: "pilot:list",
+  pilotGet: "pilot:get",
+  pilotPress: "pilot:press",
+  pilotActivity: "pilot:activity",
 } as const;
 
 /** A file chosen in the system dialog. `data` is null when it is over the size limit (only the name and size are known). */
@@ -160,4 +164,10 @@ export interface XbpmBridge {
   /** Follows an answer still being written (a chat opened from the history). */
   watchChat(chatId: string, runId: string): void;
   onChatEvent(cb: (event: ChatEvent) => void): () => void;
+  /** Remotes the person may see (needs the pilot feature), one page. */
+  listPilots(q: string, offset: number): Promise<Result<Page<PilotBrief>>>;
+  getPilot(id: string): Promise<Result<Pilot>>;
+  /** Presses a button. `seen` is the key of the action shown to the person. */
+  pressPilot(id: string, elementId: string, seen: string): Promise<Result<PilotPress>>;
+  pilotActivity(kind: "process" | "agent", runId: string): Promise<Result<PilotActivity>>;
 }

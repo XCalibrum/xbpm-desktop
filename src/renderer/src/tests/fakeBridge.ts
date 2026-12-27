@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 import type { XbpmBridge } from "@shared/bridge";
-import type { Account, AppState, AssetResult, AttachmentRef, Capture, ChannelProcess, Chat, ChatAgent, ChatBrief, ChatEvent, ChatMessage, ChatQuery, HistoryEntry, OpenTask, Page, Result, StartRequest, TaskClaim, TaskDecision, TaskDetail, TrackedRun } from "@shared/types";
+import type { Account, AppState, AssetResult, AttachmentRef, Capture, ChannelProcess, Chat, ChatAgent, ChatBrief, ChatEvent, ChatMessage, ChatQuery, HistoryEntry, OpenTask, Page, Pilot, PilotActivity, PilotBrief, PilotPress, Result, StartRequest, TaskClaim, TaskDecision, TaskDetail, TrackedRun } from "@shared/types";
 import type { PickedFile, UploadRequest } from "@shared/bridge";
 import { DEFAULT_SHORTCUT } from "@shared/accelerator";
 
@@ -145,6 +145,10 @@ export function installBridge(state: AppState) {
     deleteChat: vi.fn(async (_id: string): Promise<Result<null>> => ({ ok: true, value: null })),
     watchChat: vi.fn((_chatId: string, _runId: string) => {}),
     onChatEvent: (cb: (e: ChatEvent) => void) => (chatListeners.add(cb), () => chatListeners.delete(cb)),
+    listPilots: vi.fn(async (_q: string, _offset: number): Promise<Result<Page<PilotBrief>>> => ({ ok: true, value: { items: [], total: 0 } })),
+    getPilot: vi.fn(async (_id: string): Promise<Result<Pilot>> => ({ ok: false, error: { code: "http", params: { status: "404" } } })),
+    pressPilot: vi.fn(async (_id: string, _element: string, _seen: string): Promise<Result<PilotPress>> => ({ ok: true, value: { kind: "mcp", target: "t", ok: true } })),
+    pilotActivity: vi.fn(async (_kind: "process" | "agent", _id: string): Promise<Result<PilotActivity>> => ({ ok: false, error: { code: "http", params: { status: "404" } } })),
     upload: vi.fn(async (f: UploadRequest): Promise<Result<AttachmentRef>> => ({ ok: true, value: { id: "f1", name: f.name, content_type: f.type, size: f.data.length } })),
   } satisfies XbpmBridge;
   window.xbpm = bridge;

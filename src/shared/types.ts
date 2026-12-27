@@ -69,13 +69,17 @@ export interface Features {
   files: boolean;
   /** Chats with the agents made available in the desktop app (missing on an older XBPM). */
   agents?: boolean;
+  /** Remotes of the Pilot add-on can be used here (missing on an older XBPM). */
+  pilot?: boolean;
 }
 
-export const NO_FEATURES: Features = { tasks: false, files: false, agents: false };
+export const NO_FEATURES: Features = { tasks: false, files: false, agents: false, pilot: false };
 
 export interface Account {
   username: string;
   display_name: string;
+  /** What the person allowed this app to do (the scopes of the sign in). */
+  scopes?: string[];
   /** Missing on an older XBPM (nothing turned on). */
   features?: Features;
   /** Season theme of the XBPM system (`none`, `christmas`, ...), missing on an older XBPM. */
@@ -366,4 +370,71 @@ export interface ChatQuery {
   q?: string;
   favorite?: boolean;
   offset?: number;
+}
+
+/** A remote on the list (Pilot add-on). */
+export interface PilotBrief {
+  id: string;
+  name: string;
+  owner_name: string;
+  buttons: number;
+}
+
+/** What a button of a remote runs, as far as this person may know it. */
+export interface PilotAction {
+  kind: "process" | "mcp" | "agent";
+  available: boolean;
+  /** Why it is not available: `no_access`, `no_permission`, `no_tool`, `not_ready`, `not_in_app`. */
+  reason: string | null;
+  target?: string;
+  details?: {
+    values?: { label: string; value: unknown }[];
+    input?: string;
+    prompt?: string;
+    arguments?: Record<string, unknown>;
+  };
+  /** Fingerprint of the action the person sees, sent back with a press. */
+  key?: string;
+}
+
+export interface PilotElement {
+  id: string;
+  /** `arrow`, `letter`, `digit`, `fn`, `space`, `tab`, `enter`, `esc` or `button`. */
+  type: string;
+  value?: string;
+  label?: string;
+  icon?: string;
+  action: PilotAction | null;
+}
+
+export interface Pilot extends PilotBrief {
+  rows: { id: string; columns: { id: string; elements: PilotElement[] }[] }[];
+}
+
+/** The answer to a press: what started (a run to follow) or what the tool returned. */
+export interface PilotPress {
+  kind: "process" | "mcp" | "agent";
+  target: string;
+  ok: boolean;
+  error?: string;
+  run_id?: string;
+  agent_run_id?: string;
+  arguments?: Record<string, unknown>;
+  result?: string;
+}
+
+/** What happens after a press started a process or an agent. */
+export interface PilotActivity {
+  id: string;
+  status: RunStatus;
+  finished: boolean;
+  waiting_for_human?: boolean;
+  error: string | null;
+  /** Process: the result of the run. */
+  result?: string;
+  /** Process: the steps done so far. */
+  steps?: { id: string; title: string; status: string; output: string }[];
+  /** Agent: the answer and the tools used. */
+  answer?: string;
+  tools?: string[];
 }

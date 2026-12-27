@@ -20,6 +20,7 @@ import { AgentsView } from "./Agents";
 import { AttachmentBar, filesOf, useAttachments } from "./Attachments";
 import { Icon, IconButton } from "./Icons";
 import { NeuroOctopus } from "./NeuroOctopus";
+import { PilotView } from "./Pilot";
 import { SeasonLayer } from "./Season";
 import type { Opening } from "./OctopusWindow";
 import type { TextKey } from "@shared/i18n";
@@ -31,7 +32,8 @@ type View =
   | { kind: "run"; runId: string }
   | { kind: "background" }
   | { kind: "history" }
-  | { kind: "agents" };
+  | { kind: "agents" }
+  | { kind: "pilot" };
 
 type Loaded =
   | { status: "loading" }
@@ -671,7 +673,7 @@ export function Panel({
       >
         <NeuroOctopus mood={busy ? "busy" : "idle"} className="mini" />
         <strong>{t("app.name")}</strong>
-        {signedIn && state.features.files && (
+        {signedIn && (state.features.files || view.kind === "pilot") && (
           <button
             type="button"
             className={pin ? "icon pinned" : "icon"}
@@ -711,6 +713,22 @@ export function Panel({
             }
           >
             <Icon name="agents" />
+          </button>
+        )}
+        {signedIn && state.features.pilot && (
+          <button
+            type="button"
+            className={view.kind === "pilot" ? "icon pinned" : "icon"}
+            aria-pressed={view.kind === "pilot"}
+            aria-label={t("pilot.open")}
+            title={t("pilot.open")}
+            onClick={() =>
+              setView(
+                view.kind === "pilot" ? { kind: "list" } : { kind: "pilot" },
+              )
+            }
+          >
+            <Icon name="remote" />
           </button>
         )}
         {signedIn && (
@@ -773,6 +791,12 @@ export function Panel({
         <RunView run={shown} t={t} onBack={() => setView({ kind: "list" })} />
       ) : view.kind === "agents" && state.features.agents ? (
         <AgentsView t={t} onBack={() => setView({ kind: "list" })} />
+      ) : view.kind === "pilot" && state.features.pilot ? (
+        <PilotView
+          state={state}
+          t={t}
+          onBack={() => setView({ kind: "list" })}
+        />
       ) : view.kind === "history" ? (
         <HistoryView
           state={state}

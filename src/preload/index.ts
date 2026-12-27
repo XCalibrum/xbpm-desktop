@@ -67,6 +67,10 @@ const bridge: XbpmBridge = {
   deleteChat: (id) => ipcRenderer.invoke(CH.chatDelete, id),
   watchChat: (chatId, runId) => ipcRenderer.send(CH.chatWatch, chatId, runId),
   onChatEvent: (cb) => listen(CH.chatEvent, cb),
+  listPilots: (q, offset) => ipcRenderer.invoke(CH.pilotList, q, offset),
+  getPilot: (id) => ipcRenderer.invoke(CH.pilotGet, id),
+  pressPilot: (id, elementId, seen) => ipcRenderer.invoke(CH.pilotPress, id, elementId, seen),
+  pilotActivity: (kind, runId) => ipcRenderer.invoke(CH.pilotActivity, kind, runId),
 };
 
 contextBridge.exposeInMainWorld("xbpm", bridge);
