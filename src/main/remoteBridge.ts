@@ -357,7 +357,10 @@ export abstract class RemoteBridge implements XbpmBridge {
   protected tasksArrived(tasks: OpenTask[], first: boolean): void {
     const announced = new Set(this.tracker.list().filter((r) => r.status === "waiting_human").map((r) => r.id));
     const fresh = tasks.filter((task) => !announced.has(task.run_id));
-    if (!fresh.length) return;
+    if (fresh.length) this.announceTasks(fresh, first);
+  }
+
+  protected announceTasks(fresh: OpenTask[], first: boolean): void {
     if (first || fresh.length > 3) {
       this.toast(this.t(first ? "notify.tasksWaiting" : "notify.tasksNew", { count: fresh.length }), "", () => this.openTasks());
       return;
