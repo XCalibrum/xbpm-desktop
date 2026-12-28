@@ -1,10 +1,11 @@
 #!/bin/sh
 # Installs the latest XBPM Desktop for the current user on macOS or Linux (no sudo).
 #   curl -fsSL https://raw.githubusercontent.com/XCalibrum/xbpm-desktop/main/scripts/install/install.sh | sh
-# Downloads from GitHub Releases and checks the file against SHA256SUMS.txt of the same release.
+# Downloads from GitHub Releases and checks the file against the SHA-256 sums of the same release.
 set -eu
 repo="XCalibrum/xbpm-desktop"
-api="https://api.github.com/repos/$repo/releases/latest"
+# Files for macOS may come later than the others, so the newest release that has the file is taken.
+api="https://api.github.com/repos/$repo/releases?per_page=30"
 
 os="$(uname -s)"
 cpu="$(uname -m)"
@@ -21,13 +22,14 @@ trap 'rm -rf "$tmp"' EXIT
 curl -fsSL "$api" -o "$tmp/release.json"
 urls="$(grep -o '"browser_download_url": *"[^"]*"' "$tmp/release.json" | sed 's/.*: *"\(.*\)"/\1/')"
 url="$(printf '%s\n' "$urls" | grep -- "$pattern\$" | head -n 1 || true)"
-sums_url="$(printf '%s\n' "$urls" | grep 'SHA256SUMS.txt$' | head -n 1 || true)"
-[ -n "$url" ] && [ -n "$sums_url" ] || { echo "No file for this system in the latest release." >&2; exit 1; }
+[ -n "$url" ] || { echo "No file for this system in the releases." >&2; exit 1; }
+sums_urls="$(printf '%s\n' "$urls" | grep -F "${url%/*}/SHA256SUMS" || true)"
+[ -n "$sums_urls" ] || { echo "The release has no SHA-256 sums, not installing." >&2; exit 1; }
 name="$(basename "$url")"
 
-echo "Downloading $name ..."
+echo "Downloading $name (${url%/*}) ..."
 curl -fSL "$url" -o "$tmp/$name"
-curl -fsSL "$sums_url" -o "$tmp/SHA256SUMS.txt"
+for sums_url in $sums_urls; do curl -fsSL "$sums_url" >> "$tmp/SHA256SUMS.txt"; done
 expected="$(grep " $name\$" "$tmp/SHA256SUMS.txt" | awk '{print $1}' | head -n 1)"
 if command -v sha256sum >/dev/null 2>&1; then actual="$(sha256sum "$tmp/$name" | awk '{print $1}')"
 else actual="$(shasum -a 256 "$tmp/$name" | awk '{print $1}')"; fi
