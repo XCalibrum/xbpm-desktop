@@ -18,6 +18,7 @@ import {
 } from "@shared/types";
 import { AgentsView } from "./Agents";
 import { AttachmentBar, filesOf, useAttachments } from "./Attachments";
+import { extras } from "./extras";
 import { Icon, IconButton } from "./Icons";
 import { NeuroOctopus } from "./NeuroOctopus";
 import { PilotView } from "./Pilot";
@@ -28,7 +29,7 @@ import { bridge, errorText, isDesktop, isVsCode, isWeb, useT, type T } from "./b
 
 type View =
   | { kind: "list" }
-  | { kind: "form"; process: ChannelProcess }
+  | { kind: "form"; process: ChannelProcess; /** With the text and the attachments (see `extras.review`). */ review: boolean }
   | { kind: "run"; runId: string }
   | { kind: "background" }
   | { kind: "history" }
@@ -145,7 +146,8 @@ function FieldInput({
         ))}
       </div>
     );
-  } else if (field.type === "textarea") {
+  } else if (field.type === "textarea" || (field.type === "text" && text.includes("\n"))) {
+    // a one line input would drop the line breaks of a longer text
     input = (
       <textarea
         id={id}
@@ -179,6 +181,7 @@ function FieldInput({
       />
     );
   }
+  const { TextTools } = extras();
   return (
     <div className={field.type === "boolean" ? "field inline" : "field"}>
       <label htmlFor={id}>
@@ -186,6 +189,9 @@ function FieldInput({
         {field.required && <span aria-hidden> *</span>}
       </label>
       {input}
+      {TextTools && (field.type === "textarea" || field.type === "text") && (
+        <TextTools id={id} value={text} onChange={onChange} />
+      )}
       {field.help && <small>{field.help}</small>}
     </div>
   );
@@ -201,6 +207,7 @@ function RunView({
   onBack: () => void;
 }) {
   const [copied, setCopied] = useState(false);
+  const { RunTools, RunDetails } = extras();
   const done = TERMINAL.has(run.status);
   useEffect(() => {
     if (done || run.status === "waiting_human") void bridge().markSeen(run.id);
@@ -236,6 +243,7 @@ function RunView({
           {run.result || <span className="muted">{t("panel.noResult")}</span>}
         </div>
       )}
+      {RunDetails && <RunDetails runId={run.id} status={run.status} />}
       <div className="actions">
         {run.status === "succeeded" && run.result && (
           <>
@@ -252,6 +260,7 @@ function RunView({
                 onClick={() => void bridge().pasteBack(run.result)}
               />
             )}
+            {RunTools && <RunTools runId={run.id} name={run.name} result={run.result} />}
           </>
         )}
         <IconButton
@@ -317,6 +326,7 @@ function HistoryView({
   const status = (s: string) => t(`panel.status.${s}` as TextKey);
 
   const entry = open ? entries?.find((e) => e.id === open) : undefined;
+  const { RunTools, RunDetails } = extras();
   if (entry) {
     return (
       <section className="entry" aria-label={entry.name}>
@@ -338,6 +348,7 @@ function HistoryView({
             <span className="muted">{t("panel.noResult")}</span>
           )}
         </div>
+        {RunDetails && <RunDetails runId={entry.id} status={entry.status} />}
         <div className="actions">
           {entry.result && (
             <IconButton
@@ -347,6 +358,7 @@ function HistoryView({
               onClick={() => void copy(entry.id, entry.result)}
             />
           )}
+          {entry.result && RunTools && <RunTools runId={entry.id} name={entry.name} result={entry.result} />}
           {entry.input && (
             <IconButton
               icon={copied === `${entry.id}-in` ? "check" : "paste"}
@@ -491,6 +503,8 @@ export function Panel({
   const att = useAttachments(t, state.features.files);
   const [pin, setPin] = useState(false);
   const reload = useRef(0);
+  const { TextTools, Summary } = extras();
+  const attach = state.features.files ? (files: File[]) => void att.add(files) : undefined;
   const [tick, setTick] = useState(0);
 
   // with attachments waiting the panel stays open when the focus moves away (the file manager, the file dialog)
@@ -586,12 +600,33 @@ export function Panel({
     }
   };
 
+  const openForm = (process: ChannelProcess, review: boolean) => {
+    setValues(initialValues(process));
+    setProblem("");
+    setView({ kind: "form", process, review });
+  };
+
+  // a call that names a process opens its form once the list is there
+  const wanted = useRef(opening.capture?.processId);
+  useEffect(() => {
+    if (loaded.status !== "ready" || !wanted.current) return;
+    const process = loaded.items.find((p) => p.id === wanted.current);
+    wanted.current = undefined;
+    if (process) openForm(process, true);
+  }, [loaded]);
+  const brought = useRef(opening.capture?.files ?? []);
+  useEffect(() => {
+    if (!signedIn || !brought.current.length) return;
+    const files = brought.current;
+    brought.current = [];
+    void att.add(files);
+  }, [signedIn, att]);
+
   const choose = (process: ChannelProcess) => {
     const others = process.inputs.filter((f) => f.key !== process.input_key);
-    if (missingRequired(process).length) {
-      setValues(initialValues(process));
-      setProblem("");
-      setView({ kind: "form", process });
+    const review = extras().review?.({ process, text, files: att.items.length }) ?? false;
+    if (review || missingRequired(process).length) {
+      openForm(process, review);
       return;
     }
     void run(process, others.length ? initialValues(process) : {});
@@ -611,6 +646,8 @@ export function Panel({
     }
     void run(process, values);
   };
+
+  const textLabel = (process: ChannelProcess) => process.inputs.find((f) => f.key === process.input_key)?.label ?? t("panel.text");
 
   // the panel is a frameless window: the header moves it, the corner grip resizes it
   const gesture = useRef<{
@@ -816,6 +853,13 @@ export function Panel({
           noValidate
         >
           <h2>{view.process.name}</h2>
+          {view.review && (
+            <div className="field">
+              <label htmlFor="f-text">{textLabel(view.process)}</label>
+              <textarea id="f-text" rows={6} value={text} onChange={(e) => setText(e.target.value)} />
+              {TextTools && <TextTools id="f-text" value={text} onChange={setText} main="command" attach={attach} />}
+            </div>
+          )}
           {view.process.inputs
             .filter((f) => f.key !== view.process.input_key)
             .map((f) => (
@@ -827,6 +871,23 @@ export function Panel({
                 onChange={(v) => setValues((old) => ({ ...old, [f.key]: v }))}
               />
             ))}
+          {view.review && <AttachmentBar items={att.items} onRemove={att.remove} t={t} />}
+          {view.review && att.problem && (
+            <p className="error" role="alert">
+              {att.problem}
+            </p>
+          )}
+          {view.review && Summary && (
+            <Summary
+              texts={[
+                { label: textLabel(view.process), text },
+                ...view.process.inputs
+                  .filter((f) => f.key !== view.process.input_key && typeof values[f.key] === "string")
+                  .map((f) => ({ label: f.label, text: values[f.key] as string })),
+              ]}
+              files={att.items}
+            />
+          )}
           {problem && (
             <p className="error" role="alert">
               {problem}
@@ -873,6 +934,7 @@ export function Panel({
               }
             />
           </label>
+          {TextTools && <TextTools id="command" value={text} onChange={setText} main="command" attach={attach} />}
           {state.features.files && (
             <div className="attach-row">
               <button type="button" onClick={() => void att.pick()}>

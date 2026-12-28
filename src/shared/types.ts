@@ -132,7 +132,36 @@ export interface RunBrief {
 
 export interface RunDetail extends RunBrief {
   result: string;
-  artifacts: { name: string; kind: string; size: number }[];
+  artifacts: RunArtifact[];
+  /** Missing on an older XBPM. */
+  steps?: RunStep[];
+}
+
+/** A file or a link of the result of a run. */
+export interface RunArtifact {
+  /** Missing on an older XBPM (the file cannot be downloaded there). */
+  id?: string;
+  name: string;
+  kind: string;
+  size: number;
+  url?: string;
+}
+
+/** One step of a run, texts cut by the server. */
+export interface RunStep {
+  id: string;
+  title: string;
+  kind: string;
+  status: string;
+  agent: string | null;
+  /** Name of the parallel branch, null in the main path. */
+  branch: string | null;
+  /** Repeated later from an earlier place, so it no longer counts. */
+  voided: boolean;
+  output: string;
+  note: string;
+  duration_ms: number | null;
+  files: string[];
 }
 
 /** A run started from this app, followed until it ends. */
@@ -161,6 +190,10 @@ export interface Capture {
   fromSelection: boolean;
   /** Missing counts as unknown. A read only selection cannot be replaced. */
   editable?: Editable;
+  /** The process to open the form of (VS Code: a pinned action). */
+  processId?: string;
+  /** Files that come with the text (VS Code). */
+  files?: File[];
 }
 
 /** An open task in XBPM that the person decides (approval, question from an agent, form to fill in). */

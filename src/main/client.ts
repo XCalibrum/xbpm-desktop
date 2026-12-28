@@ -153,6 +153,12 @@ export class XbpmClient {
     return this.request<RunDetail>("GET", `/runs/${encodeURIComponent(id)}`);
   }
 
+  /** A file of the result of a run (`id` from `artifacts`). */
+  async runFile(runId: string, artifactId: string): Promise<Uint8Array> {
+    const res = await this.exec("GET", `/runs/${encodeURIComponent(runId)}/artifacts/${encodeURIComponent(artifactId)}`, undefined, undefined, 120_000);
+    return new Uint8Array(await res.arrayBuffer());
+  }
+
   /** Open tasks the person decides in XBPM, newest first. */
   async tasks(): Promise<OpenTask[]> {
     return (await this.request<{ items: OpenTask[] }>("GET", "/tasks")).items;

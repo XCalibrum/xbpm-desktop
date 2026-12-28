@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { TERMINAL, type AppState, type BridgeError, type Chat, type ChatBrief, type ChatMessage } from "@shared/types";
 import { AttachmentBar, filesOf, useAttachments } from "./Attachments";
+import { extras } from "./extras";
 import { Icon } from "./Icons";
 import { Rich } from "./Rich";
 import { SeasonLayer } from "./Season";
@@ -163,6 +164,7 @@ export function ChatWindow({ state, view }: { state: AppState; view: string }) {
   const input = useRef<HTMLTextAreaElement>(null);
   const filesOn = state.features.files && (chat?.can_attach ?? true);
   const att = useAttachments(t, filesOn);
+  const { TextTools } = extras();
   const name = chat?.agent.name || givenName;
   const writing = chat?.messages.some((m) => !TERMINAL.has(m.status)) ?? false;
 
@@ -350,6 +352,7 @@ export function ChatWindow({ state, view }: { state: AppState; view: string }) {
                 }}
               />
             </label>
+            {TextTools && <TextTools id="message" value={text} onChange={setText} main="message" attach={filesOn ? (files) => void att.add(files) : undefined} />}
             <AttachmentBar items={att.items} onRemove={att.remove} t={t} />
             {att.problem && (
               <p className="error" role="alert">

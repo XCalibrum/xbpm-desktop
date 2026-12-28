@@ -20,6 +20,7 @@ import { SeasonLayer } from "./Season";
 import { NeuroOctopus } from "./NeuroOctopus";
 import { bridge, errorText, isDesktop, isVsCode, isWeb, useT } from "./bridge";
 import { WebExtras } from "./WebExtras";
+import { extras } from "./extras";
 
 const translator =
   (lang: Lang) => (key: TextKey, params?: Record<string, string | number>) =>
@@ -631,9 +632,10 @@ function HistorySettings({ state }: { state: AppState }) {
   );
 }
 
-type Tab = "account" | "calling" | "app" | "update";
+/** The tabs of the app and the ones of `extras.tabs`. */
+type Tab = string;
 
-const ICONS: Record<Tab, string> = {
+const ICONS: Record<string, string> = {
   account: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0",
   calling: "M5 4l14 7-6 2-2 6L5 4Z",
   app: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7-3l2-1-1-3-2 .3-1.3-1.6.3-2-3-1-1 1.8h-2L9.9 2.7l-3 1 .3 2L5.9 7.3 3.9 7l-1 3 2 1v2l-2 1 1 3 2-.3 1.3 1.6-.3 2 3 1 1-1.8h2l1 1.8 3-1-.3-2 1.3-1.6 2 .3 1-3-2-1v-2Z",
@@ -658,6 +660,9 @@ export function SettingsWindow({ state }: { state: AppState }) {
     : !isDesktop()
       ? all.filter(([id]) => id === "account" || id === "app")
       : all;
+  const more = signedIn ? (extras().tabs ?? []) : [];
+  for (const x of more) tabs.push([x.id, x.label(state.settings.lang)]);
+  const Extra = more.find((x) => x.id === tab)?.Body;
   const move = (e: KeyboardEvent<HTMLButtonElement>) => {
     const step =
       e.key === "ArrowDown" || e.key === "ArrowRight"
@@ -704,7 +709,7 @@ export function SettingsWindow({ state }: { state: AppState }) {
               onKeyDown={move}
             >
               <svg viewBox="0 0 24 24" aria-hidden>
-                <path d={ICONS[id]} />
+                <path d={ICONS[id] ?? more.find((x) => x.id === id)?.icon} />
               </svg>
               {name}
             </button>
@@ -723,7 +728,7 @@ export function SettingsWindow({ state }: { state: AppState }) {
         {tab === "account" && (
           <>
             <Account state={state} />
-            {state.account && !isVsCode() && <TaskOptions state={state} />}
+            {state.account && <TaskOptions state={state} />}
           </>
         )}
         {tab === "calling" && <Calling state={state} />}
@@ -735,6 +740,7 @@ export function SettingsWindow({ state }: { state: AppState }) {
           </>
         )}
         {tab === "update" && <UpdateOptions state={state} />}
+        {Extra && <Extra />}
       </main>
     </div>
   );

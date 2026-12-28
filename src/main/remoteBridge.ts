@@ -324,7 +324,7 @@ export abstract class RemoteBridge implements XbpmBridge {
           : run.status === "waiting_human"
             ? this.t("notify.waiting", { name: run.name })
             : this.t("notify.failed", { name: run.name });
-      this.toast(title, run.status === "succeeded" ? run.result : run.error || "", () => this.showRun(run.id));
+      this.toast(title, run.status === "succeeded" ? run.result : run.error || "", () => this.showRun(run.id), `${run.status}:${run.id}`);
     }
   }
 
@@ -374,7 +374,8 @@ export abstract class RemoteBridge implements XbpmBridge {
     this.host.go("");
   }
 
-  protected toast(title: string, body: string, onClick: () => void): void {
+  /** `key` names what the notification of a run is about (`<status>:<run id>`). */
+  protected toast(title: string, body: string, onClick: () => void, _key?: string): void {
     if (!this.settings.get().taskNotify) return;
     this.host.notify(title, body.slice(0, 240), onClick);
   }
