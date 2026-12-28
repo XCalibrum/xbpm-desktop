@@ -186,7 +186,7 @@ export abstract class RemoteBridge implements XbpmBridge {
 
   // --- account --------------------------------------------------------------------------------------------
 
-  private async ensureClient(): Promise<XbpmClient> {
+  protected async ensureClient(): Promise<XbpmClient> {
     if (!this.host.vault.load()) throw new AppError("signedOut");
     if (this.client) return this.client;
     const server = this.serverAddress();
