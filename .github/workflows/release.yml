@@ -1,6 +1,6 @@
 # A release is built only here, from the tagged public code. Run `npm run release -- patch` (or minor / major):
 # it bumps package.json, tags vX.Y.Z and pushes. The release carries Windows (setup, ZIP), macOS (DMG, ZIP, arm64
-# and Intel) and Linux (AppImage) files, update metadata, SHA256SUMS.txt and a signed build provenance (check it with: gh attestation verify <file> --repo XCalibrum/xbpm-desktop).
+# and Intel) and Linux (AppImage) files, update metadata, SHA256SUMS.txt (macOS: SHA256SUMS-macos.txt, added when a machine was free) and a signed build provenance (check it with: gh attestation verify <file> --repo XCalibrum/xbpm-desktop).
 #
 # The build jobs install dependencies with read access only, the publish job has the write rights and the
 # attestation token but runs no dependency code.
@@ -49,9 +49,6 @@ jobs:
           - os: windows-latest
             script: dist
             name: windows
-          - os: macos-15-intel
-            script: dist:mac
-            name: mac
           - os: ubuntu-latest
             script: dist:linux
             name: linux
@@ -80,6 +77,34 @@ jobs:
             dist/*.blockmap
             dist/latest*.yml
 
+  # GitHub often has no free macOS machine for hours. The release does not wait for it: the macOS files join later.
+  mac:
+    needs: check
+    runs-on: macos-15-intel
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run dist:mac
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-mac
+          if-no-files-found: error
+          path: |
+            dist/*.exe
+            dist/*.zip
+            dist/*.dmg
+            dist/*.AppImage
+            dist/*.blockmap
+            dist/latest*.yml
+
   publish:
     needs: build
     runs-on: ubuntu-latest
@@ -90,7 +115,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          pattern: release-*
+          pattern: release-{windows,linux}
           merge-multiple: true
           path: dist
       - name: Sums of all files
@@ -104,7 +129,6 @@ jobs:
           subject-path: |
             dist/*.exe
             dist/*.zip
-            dist/*.dmg
             dist/*.AppImage
       - name: Publish the release
         env:
@@ -114,3 +138,31 @@ jobs:
           gh release create "$GITHUB_REF_NAME" --repo "$REPO" dist/* \
             --title "XBPM Desktop ${GITHUB_REF_NAME#v}" \
             --generate-notes
+
+  publish-mac:
+    needs: [mac, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: release-mac
+          path: dist
+      - name: Sums of the macOS files
+        working-directory: dist
+        run: |
+          sha256sum -- * > SHA256SUMS-macos.txt
+          cat SHA256SUMS-macos.txt
+      - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-path: |
+            dist/*.zip
+            dist/*.dmg
+      - name: Add the macOS files to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: gh release upload "$GITHUB_REF_NAME" --repo "$REPO" dist/* --clobber
