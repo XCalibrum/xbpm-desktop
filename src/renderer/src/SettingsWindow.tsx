@@ -18,7 +18,7 @@ import {
 } from "@shared/types";
 import { SeasonLayer } from "./Season";
 import { NeuroOctopus } from "./NeuroOctopus";
-import { bridge, errorText, isWeb, useT } from "./bridge";
+import { bridge, errorText, isDesktop, isVsCode, isWeb, useT } from "./bridge";
 import { WebExtras } from "./WebExtras";
 
 const translator =
@@ -66,7 +66,7 @@ function Account({ state }: { state: AppState }) {
           </div>
           <div className="ready" role="status">
             <strong>{t("settings.ready")}</strong>
-            {web ? (
+            {!isDesktop() ? (
               <p>{t("web.ready")}</p>
             ) : (
               <p>
@@ -429,7 +429,7 @@ function AppOptions({ state }: { state: AppState }) {
   return (
     <section aria-labelledby="s-app">
       <h2 id="s-app">{t("settings.app")}</h2>
-      {!isWeb() && (
+      {isDesktop() && (
         <>
           <label className="check">
             <input
@@ -464,7 +464,7 @@ function AppOptions({ state }: { state: AppState }) {
         {t("settings.seasonEffects")}
       </label>
       <small>{t("settings.seasonEffectsHelp")}</small>
-      <div className="field">
+      <div className="field" hidden={isVsCode()}>
         <label htmlFor="theme">{t("settings.theme")}</label>
         <select
           id="theme"
@@ -607,7 +607,7 @@ function HistorySettings({ state }: { state: AppState }) {
           ))}
         </select>
         <small id="history-help">
-          {t(isWeb() ? "web.historyHelp" : "settings.historyHelp")}
+          {t(isWeb() ? "web.historyHelp" : isVsCode() ? "vsc.historyHelp" : "settings.historyHelp")}
         </small>
       </div>
       <div className="row">
@@ -655,7 +655,7 @@ export function SettingsWindow({ state }: { state: AppState }) {
   // calling (shortcut, selection) and updates belong to the desktop app
   const tabs = !signedIn
     ? all.filter(([id]) => id === "account")
-    : isWeb()
+    : !isDesktop()
       ? all.filter(([id]) => id === "account" || id === "app")
       : all;
   const move = (e: KeyboardEvent<HTMLButtonElement>) => {

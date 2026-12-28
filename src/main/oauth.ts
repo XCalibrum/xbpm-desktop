@@ -19,6 +19,8 @@ export interface LoginOptions {
   fetchFn?: FetchFn;
   timeoutMs?: number;
   signal?: AbortSignal;
+  /** OAuth client of this build (the VS Code extension has its own). */
+  clientId?: string;
 }
 
 function page(lang: Lang, ok: boolean): string {
@@ -36,6 +38,7 @@ export async function login(meta: Metadata, opts: LoginOptions): Promise<Tokens>
   const verifier = createVerifier();
   const state = createState();
   const fetchFn = opts.fetchFn ?? fetch;
+  const clientId = opts.clientId ?? CLIENT_ID;
 
   let finish: (result: { code: string } | { error: string }) => void = () => {};
   const answered = new Promise<{ code: string } | { error: string }>((resolve) => (finish = resolve));
@@ -78,7 +81,7 @@ export async function login(meta: Metadata, opts: LoginOptions): Promise<Tokens>
   });
 
   try {
-    await opts.openExternal(authorizeUrl(meta, redirectUri, state, challengeFor(verifier)));
+    await opts.openExternal(authorizeUrl(meta, redirectUri, state, challengeFor(verifier), clientId));
     const answer = await Promise.race([answered, timeout, aborted]);
     if ("error" in answer) throw new AppError(answer.error === "access_denied" ? "denied" : "http", { status: answer.error });
     return await tokenCall(
@@ -87,7 +90,7 @@ export async function login(meta: Metadata, opts: LoginOptions): Promise<Tokens>
         grant_type: "authorization_code",
         code: answer.code,
         redirect_uri: redirectUri,
-        client_id: CLIENT_ID,
+        client_id: clientId,
         code_verifier: verifier,
       },
       fetchFn,

@@ -24,7 +24,7 @@ import { PilotView } from "./Pilot";
 import { SeasonLayer } from "./Season";
 import type { Opening } from "./OctopusWindow";
 import type { TextKey } from "@shared/i18n";
-import { bridge, errorText, isWeb, useT, type T } from "./bridge";
+import { bridge, errorText, isDesktop, isVsCode, isWeb, useT, type T } from "./bridge";
 
 type View =
   | { kind: "list" }
@@ -673,7 +673,7 @@ export function Panel({
       >
         <NeuroOctopus mood={busy ? "busy" : "idle"} className="mini" />
         <strong>{t("app.name")}</strong>
-        {signedIn && (state.features.files || view.kind === "pilot") && (
+        {signedIn && !isVsCode() && (state.features.files || view.kind === "pilot") && (
           <button
             type="button"
             className={pin ? "icon pinned" : "icon"}
@@ -759,7 +759,7 @@ export function Panel({
             <Icon name="settings" />
           </button>
         )}
-        {!isWeb() && (
+        {isDesktop() && (
           <button
             type="button"
             className="icon"
@@ -858,7 +858,7 @@ export function Panel({
                 void att.add(files);
               }}
               placeholder={
-                isWeb()
+                !isDesktop()
                   ? t("web.placeholder")
                   : t(
                       `panel.placeholder.${state.settings.trigger}` as TextKey,

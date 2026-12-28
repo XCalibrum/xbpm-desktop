@@ -13,6 +13,12 @@ declare global {
 
 export const isWeb = (): boolean => window.xbpm.platform === "web";
 
+/** Inside VS Code (the XBPM extension draws these windows in a webview). */
+export const isVsCode = (): boolean => window.xbpm.platform === "vscode";
+
+/** The Electron app: it has its own windows and reaches the operating system (shortcut, selection, autostart, updates). */
+export const isDesktop = (): boolean => !isWeb() && !isVsCode();
+
 export const bridge = (): XbpmBridge => window.xbpm;
 
 /** App state from the main process, kept fresh by its `state` events. */
