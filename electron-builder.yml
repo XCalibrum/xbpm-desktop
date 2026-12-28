@@ -67,6 +67,8 @@ publish:
   repo: xbpm-desktop
   releaseType: release
 electronFuses:
+  # flipping the fuses breaks the signature of the binary, Apple silicon then kills the app at start
+  resetAdHocDarwinSignature: true
   runAsNode: false
   enableCookieEncryption: true
   enableNodeOptionsEnvironmentVariable: false
