@@ -324,7 +324,7 @@ export abstract class RemoteBridge implements XbpmBridge {
           : run.status === "waiting_human"
             ? this.t("notify.waiting", { name: run.name })
             : this.t("notify.failed", { name: run.name });
-      this.toast(title, run.status === "succeeded" ? run.result : run.error || "", () => this.host.go(""));
+      this.toast(title, run.status === "succeeded" ? run.result : run.error || "", () => this.showRun(run.id));
     }
   }
 
@@ -367,6 +367,11 @@ export abstract class RemoteBridge implements XbpmBridge {
         this.features().tasks ? this.openTasks(task.id) : this.openLink(task.url),
       );
     }
+  }
+
+  /** A click on the notification about a finished run. */
+  protected showRun(_runId: string): void {
+    this.host.go("");
   }
 
   protected toast(title: string, body: string, onClick: () => void): void {
@@ -594,7 +599,7 @@ export abstract class RemoteBridge implements XbpmBridge {
 
   // desktop only: there is nothing to do without the operating system
   onCapture = (): (() => void) => () => undefined;
-  onShowRun = (): (() => void) => () => undefined;
+  onShowRun = (_cb: (runId: string) => void): (() => void) => () => undefined;
   openPanel = (): void => this.host.go("");
   tryPanel = (): void => this.host.go("");
   closePanel = (): void => this.host.go("");

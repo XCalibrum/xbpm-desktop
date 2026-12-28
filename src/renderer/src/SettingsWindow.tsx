@@ -723,7 +723,7 @@ export function SettingsWindow({ state }: { state: AppState }) {
         {tab === "account" && (
           <>
             <Account state={state} />
-            {state.account && <TaskOptions state={state} />}
+            {state.account && !isVsCode() && <TaskOptions state={state} />}
           </>
         )}
         {tab === "calling" && <Calling state={state} />}

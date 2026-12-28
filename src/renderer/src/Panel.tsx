@@ -581,7 +581,8 @@ export function Panel({
       setView({ kind: "run", runId: r.value.id });
     } else {
       setView({ kind: "background" });
-      window.setTimeout(() => bridge().closePanel(), 1600);
+      // the desktop panel goes away, a page or a view stays and returns to the list
+      window.setTimeout(() => (isDesktop() ? bridge().closePanel() : setView({ kind: "list" })), 1600);
     }
   };
 
