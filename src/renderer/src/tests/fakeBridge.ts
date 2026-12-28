@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 import type { XbpmBridge } from "@shared/bridge";
-import type { Account, AppState, AssetResult, AttachmentRef, Capture, ChannelProcess, Chat, ChatAgent, ChatBrief, ChatEvent, ChatMessage, ChatQuery, HistoryEntry, OpenTask, Page, Pilot, PilotActivity, PilotBrief, PilotPress, Result, StartRequest, TaskClaim, TaskDecision, TaskDetail, TrackedRun } from "@shared/types";
+import type { Account, AppState, AssetResult, AttachmentRef, Capture, ChannelProcess, Chat, ChatAgent, ChatBrief, ChatEvent, ChatMessage, ChatQuery, HistoryEntry, OpenTask, Page, Pilot, PilotActivity, PilotBrief, PilotPress, Result, RunKnowledge, StartRequest, TaskClaim, TaskDecision, TaskDetail, TrackedRun } from "@shared/types";
 import type { PickedFile, UploadRequest } from "@shared/bridge";
 import { DEFAULT_SHORTCUT } from "@shared/accelerator";
 
@@ -118,6 +118,7 @@ export function installBridge(state: AppState) {
     installUpdateFile: vi.fn(async (): Promise<string | null> => null),
     checkUpdate: vi.fn(async (): Promise<"ready" | "latest" | "unsupported" | "error"> => "latest"),
     history: vi.fn(async (): Promise<HistoryEntry[]> => []),
+    runKnowledge: vi.fn(async (_id: string): Promise<RunKnowledge | null> => null),
     historyRemove: vi.fn(async (_id: string) => {}),
     historyClear: vi.fn(async () => {}),
     openTasks: vi.fn((_id?: string) => {}),

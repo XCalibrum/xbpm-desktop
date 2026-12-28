@@ -1,4 +1,4 @@
-import type { Account, AttachmentRef, ChannelProcess, Chat, ChatAgent, ChatBrief, ChatMessage, ChatQuery, OpenTask, Page, Pilot, PilotActivity, PilotBrief, PilotPress, RunBrief, RunDetail, TaskClaim, TaskDecision, TaskDetail } from "@shared/types";
+import type { Account, AttachmentRef, ChannelProcess, Chat, ChatAgent, ChatBrief, ChatMessage, ChatQuery, OpenTask, Page, Pilot, PilotActivity, PilotBrief, PilotPress, RunBrief, RunDetail, RunKnowledge, TaskClaim, TaskDecision, TaskDetail } from "@shared/types";
 import { AppError, serverMessage } from "./errors";
 import { CLIENT_ID, apiBase, refresh, revoke, type FetchFn, type Metadata, type Tokens } from "./oauthCore";
 
@@ -147,6 +147,16 @@ export class XbpmClient {
 
   start(body: StartBody): Promise<RunBrief> {
     return this.request<RunBrief>("POST", "/runs", body);
+  }
+
+  /** Null on an older XBPM or bridge (no such address there) and for a run that is gone. */
+  async runKnowledge(id: string): Promise<RunKnowledge | null> {
+    try {
+      return await this.request<RunKnowledge>("GET", `/runs/${encodeURIComponent(id)}/knowledge`);
+    } catch (err) {
+      if (err instanceof AppError && (err.code === "http" || err.code === "server.message")) return null;
+      throw err;
+    }
   }
 
   run(id: string): Promise<RunDetail> {

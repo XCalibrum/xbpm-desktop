@@ -19,6 +19,7 @@ import {
 import { AgentsView } from "./Agents";
 import { AttachmentBar, filesOf, useAttachments } from "./Attachments";
 import { extras } from "./extras";
+import { RunKnowledge } from "./RunKnowledge";
 import { Icon, IconButton } from "./Icons";
 import { NeuroOctopus } from "./NeuroOctopus";
 import { PilotView } from "./Pilot";
@@ -243,6 +244,7 @@ function RunView({
           {run.result || <span className="muted">{t("panel.noResult")}</span>}
         </div>
       )}
+      {run.status === "succeeded" && <RunKnowledge runId={run.id} t={t} />}
       {RunDetails && <RunDetails runId={run.id} status={run.status} />}
       <div className="actions">
         {run.status === "succeeded" && run.result && (
@@ -348,6 +350,7 @@ function HistoryView({
             <span className="muted">{t("panel.noResult")}</span>
           )}
         </div>
+        {entry.status === "succeeded" && <RunKnowledge runId={entry.id} t={t} />}
         {RunDetails && <RunDetails runId={entry.id} status={entry.status} />}
         <div className="actions">
           {entry.result && (

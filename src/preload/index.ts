@@ -39,6 +39,7 @@ const bridge: XbpmBridge = {
   installUpdateFile: () => ipcRenderer.invoke(CH.installUpdateFile),
   checkUpdate: () => ipcRenderer.invoke(CH.checkUpdate),
   history: () => ipcRenderer.invoke(CH.history),
+  runKnowledge: (id) => ipcRenderer.invoke(CH.runKnowledge, id),
   historyRemove: (id) => ipcRenderer.invoke(CH.historyRemove, id),
   historyClear: () => ipcRenderer.invoke(CH.historyClear),
   openTasks: (id) => ipcRenderer.send(CH.taskOpen, id),

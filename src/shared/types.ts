@@ -137,6 +137,12 @@ export interface RunDetail extends RunBrief {
   steps?: RunStep[];
 }
 
+/** What knowledge a result came from, only what this person can see in XBPM. */
+export interface RunKnowledge {
+  documents: { title: string; source: string; url: string }[];
+  relations: { kind: string; title: string; source: string; note: string; url: string | null }[];
+}
+
 /** A file or a link of the result of a run. */
 export interface RunArtifact {
   /** Missing on an older XBPM (the file cannot be downloaded there). */

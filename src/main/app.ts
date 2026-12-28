@@ -1331,6 +1331,7 @@ export class DesktopApp {
       this.updateTray();
     });
     handle(CH.openRun, (id: string) => this.openRun(str(id, 36)));
+    handle(CH.runKnowledge, async (id: string) => (await this.ensureClient()).runKnowledge(str(id, 36)));
     handle(CH.copy, (text: string) => clipboard.writeText(str(text, 200_000)));
     handle(CH.paste, (text: string) => this.pasteBack(str(text, 200_000)));
     handle(CH.saveSettings, (patch: SettingsPatch) => {

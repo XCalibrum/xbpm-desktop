@@ -169,3 +169,22 @@ describe("claiming a task", () => {
     await expect(client.claim("t 1")).rejects.toMatchObject({ code: "server.message", params: { code: "human.claimed" } });
   });
 });
+
+describe("knowledge behind a result", () => {
+  it("comes from the address of the run and is null on an XBPM without it", async () => {
+    const answer = { documents: [], relations: [{ kind: "issue", title: "DEMO-7", source: "S", note: "", url: null }] };
+    const urls: string[] = [];
+    let status = 200;
+    const fetchFn = (async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url === META.token_endpoint) return new Response(JSON.stringify({ access_token: "A", refresh_token: "R2", expires_in: 900 }), { status: 200 });
+      urls.push(url);
+      return new Response(JSON.stringify(status === 200 ? answer : { error: { code: "http_error", message: "Nie znaleziono." } }), { status });
+    }) as typeof fetch;
+    const client = new XbpmClient(META, { load: () => "R1", save: () => undefined }, fetchFn);
+    expect(await client.runKnowledge("r 1")).toEqual(answer);
+    expect(urls[0]).toMatch(/\/runs\/r%201\/knowledge$/);
+    status = 404;
+    expect(await client.runKnowledge("r 1")).toBeNull();
+  });
+});

@@ -1,4 +1,4 @@
-import type { Account, AppState, AssetResult, AttachmentRef, Capture, ChannelProcess, Chat, ChatAgent, ChatBrief, ChatEvent, ChatMessage, ChatQuery, HistoryEntry, OpenTask, Page, Pilot, PilotActivity, PilotBrief, PilotPress, Result, Settings, StartRequest, TaskClaim, TaskDecision, TaskDetail, TrackedRun } from "./types";
+import type { Account, AppState, AssetResult, AttachmentRef, Capture, ChannelProcess, Chat, ChatAgent, ChatBrief, ChatEvent, ChatMessage, ChatQuery, HistoryEntry, OpenTask, Page, Pilot, PilotActivity, PilotBrief, PilotPress, Result, RunKnowledge, Settings, StartRequest, TaskClaim, TaskDecision, TaskDetail, TrackedRun } from "./types";
 
 /** IPC channel names. Every invoke handler checks that the call comes from one of the app's own pages. */
 export const CH = {
@@ -10,6 +10,7 @@ export const CH = {
   start: "run:start",
   seen: "runs:seen",
   openRun: "run:open",
+  runKnowledge: "run:knowledge",
   copy: "clip:copy",
   paste: "paste:back",
   openPanel: "panel:open",
@@ -93,6 +94,8 @@ export interface XbpmBridge {
   start(req: StartRequest): Promise<Result<TrackedRun>>;
   markSeen(runId?: string): Promise<void>;
   openRun(runId: string): Promise<void>;
+  /** Null on an XBPM that does not know it yet. */
+  runKnowledge(runId: string): Promise<RunKnowledge | null>;
   copy(text: string): Promise<void>;
   pasteBack(text: string): Promise<boolean>;
   openPanel(): void;

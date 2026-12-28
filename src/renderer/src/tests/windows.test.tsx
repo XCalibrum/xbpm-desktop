@@ -162,6 +162,13 @@ describe("octopus panel", () => {
         startedAt: 1_700_000_100_000,
       },
     ]);
+    fake.bridge.runKnowledge.mockResolvedValue({
+      documents: [{ title: "Zasady", source: "Poradnik", url: "https://xbpm.example.com/config/knowledge/k1/documents/d1" }],
+      relations: [
+        { kind: "process_run", title: "Popraw", source: "Poradnik", note: "", url: "https://xbpm.example.com/runs/h1" },
+        { kind: "issue", title: "DEMO-7", source: "Poradnik", note: "", url: null },
+      ],
+    });
     await userEvent.click(
       await screen.findByRole("button", { name: "Historia" }),
     );
@@ -176,6 +183,10 @@ describe("octopus panel", () => {
     ).toHaveLength(1);
     await userEvent.click(within(screen.getByRole("list")).getByRole("button"));
     expect(screen.getByText("Teh fox")).toBeInTheDocument();
+    const knowledge = await screen.findByRole("list", { name: "Wiedza" });
+    expect(within(knowledge).getByRole("link", { name: "Zasady" })).toHaveAttribute("href", "https://xbpm.example.com/config/knowledge/k1/documents/d1");
+    expect(within(knowledge).getByText("Przypięte do: Poradnik")).toBeInTheDocument();
+    expect(within(knowledge).getByText("DEMO-7")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Kopiuj" }));
     expect(fake.bridge.copy).toHaveBeenCalledWith("The fox");
     await userEvent.click(

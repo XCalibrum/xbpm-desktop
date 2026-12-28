@@ -23,6 +23,7 @@ import {
   type PilotBrief,
   type PilotPress,
   type Result,
+  type RunKnowledge,
   type Settings,
   type StartRequest,
   type TaskClaim,
@@ -335,6 +336,8 @@ export abstract class RemoteBridge implements XbpmBridge {
     const authorize = this.client?.meta.authorization_endpoint ?? "";
     if (run && isRunLink(run.url, authorize)) this.host.open(run.url);
   };
+
+  runKnowledge = async (runId: string): Promise<RunKnowledge | null> => (await this.ensureClient()).runKnowledge(runId);
 
   // --- tasks ----------------------------------------------------------------------------------------------
 
