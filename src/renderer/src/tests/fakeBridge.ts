@@ -39,6 +39,7 @@ export function makeState(patch: Partial<AppState> = {}): AppState {
       position: null,
       recent: [],
       showOctopus: true,
+      bubbleSize: 100,
       trigger: "selection",
       excluded: ["keepass.exe"],
       paused: false,

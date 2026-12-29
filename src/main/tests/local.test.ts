@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { createKeyboard, VK, type User32 } from "../keyboard";
-import { IDLE, PANEL, clampPoint, defaultIdle, panelFromOctopus, panelNearCursor } from "../placement";
+import { BUBBLE, IDLE, PANEL, bubbleSize, clampPoint, defaultIdle, panelFromOctopus, panelNearCursor } from "../placement";
 import { captureSelection, type Clip } from "../selection";
 import { SettingsStore, SystemVault, defaults, sanitize } from "../store";
 
@@ -45,6 +45,17 @@ describe("settings", () => {
     expect(sanitize({ trigger: "ctrlRight", excluded: [] }, base)).toMatchObject({ trigger: "ctrlRight", excluded: [] });
     // a file from part 1 has no new fields and gets the defaults
     expect(sanitize({ server: "https://x" }, base).excluded).toEqual(base.excluded);
+  });
+});
+
+describe("size of the small octopus", () => {
+  it("stays in range and scales the window", () => {
+    const base = defaults("pl");
+    expect(sanitize({ bubbleSize: 5 }, base).bubbleSize).toBe(60);
+    expect(sanitize({ bubbleSize: 900 }, base).bubbleSize).toBe(200);
+    expect(sanitize({ bubbleSize: "big" }, base).bubbleSize).toBe(100);
+    expect(bubbleSize(100)).toEqual(BUBBLE);
+    expect(bubbleSize(150)).toEqual({ width: 156, height: 135 });
   });
 });
 

@@ -227,6 +227,17 @@ describe("prompt, theme, language and season", () => {
     }
   });
 
+  it("changes the size of the small octopus and goes back to the normal one", async () => {
+    const base = makeState();
+    const fake = installBridge({ ...base, settings: { ...base.settings, trigger: "selection", bubbleSize: 140 } });
+    render(<App view="settings" />);
+    await userEvent.click(await screen.findByRole("tab", { name: "Wywołanie" }));
+    fireEvent.change(screen.getByLabelText("Rozmiar małej ośmiornicy"), { target: { value: "170" } });
+    expect(fake.bridge.saveSettings).toHaveBeenCalledWith({ bubbleSize: 170 });
+    await userEvent.click(screen.getByRole("button", { name: "Domyślny" }));
+    expect(fake.bridge.saveSettings).toHaveBeenCalledWith({ bubbleSize: 100 });
+  });
+
   it("keeps language and theme in the App tab, not in calling", async () => {
     const fake = installBridge(makeState());
     render(<App view="settings" />);

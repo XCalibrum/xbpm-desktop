@@ -1,7 +1,7 @@
 import { DEFAULT_SHORTCUT } from "./accelerator";
 import { DEFAULT_EXCLUDED, cleanExcluded } from "./apps";
 import { isLang } from "./i18n";
-import { DEFAULT_HISTORY_LIMIT, THEMES, TRIGGERS, type Lang, type Settings, type Theme, type Trigger } from "./types";
+import { BUBBLE_SIZE, DEFAULT_HISTORY_LIMIT, THEMES, TRIGGERS, type Lang, type Settings, type Theme, type Trigger } from "./types";
 
 /** Settings defaults and checks, shared by the Electron app (file on disk) and the browser app (local storage). */
 export const MAX_RECENT = 8;
@@ -17,6 +17,7 @@ export function defaults(lang: Lang): Settings {
     recent: [],
     showOctopus: true,
     trigger: "selection",
+    bubbleSize: BUBBLE_SIZE.normal,
     excluded: [...DEFAULT_EXCLUDED],
     paused: false,
     historyLimit: DEFAULT_HISTORY_LIMIT,
@@ -45,6 +46,10 @@ export function sanitize(raw: unknown, fallback: Settings): Settings {
       : fallback.recent,
     showOctopus: typeof o.showOctopus === "boolean" ? o.showOctopus : fallback.showOctopus,
     trigger: TRIGGERS.includes(o.trigger as Trigger) ? (o.trigger as Trigger) : fallback.trigger,
+    bubbleSize:
+      typeof o.bubbleSize === "number" && Number.isFinite(o.bubbleSize)
+        ? Math.min(BUBBLE_SIZE.max, Math.max(BUBBLE_SIZE.min, Math.round(o.bubbleSize)))
+        : fallback.bubbleSize,
     excluded: Array.isArray(o.excluded) ? cleanExcluded(o.excluded) : [...fallback.excluded],
     paused: typeof o.paused === "boolean" ? o.paused : fallback.paused,
     historyLimit:

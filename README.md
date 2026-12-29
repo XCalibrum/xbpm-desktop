@@ -57,7 +57,8 @@ asks you to sign in again once.
 Chosen in Settings. The keyboard shortcut works in every mode.
 
 - **After selecting** (default): when you select text with the mouse (drag or double click), a small octopus
-  appears next to the pointer for 3 seconds. Click it to choose a process.
+  appears next to the pointer for 3 seconds. Click it to choose a process. A slider in Settings makes it smaller
+  or bigger (60% to 200%).
 - **Ctrl + right click** on the selected text opens the octopus right away (the app's own menu is closed).
 - **Keyboard shortcut only**: the app does not follow the mouse.
 
@@ -244,6 +245,7 @@ mysz wstrzymasz z menu ikony w zasobniku, a w wykluczonych aplikacjach (menedże
 listę można zmienić) ośmiornica nie reaguje na mysz. Zaznaczenie aplikacja czyta najpierw przez UI Automation,
 bez schowka. `Ctrl+C` wysyła dopiero po wywołaniu ośmiornicy i tylko wtedy, gdy aplikacja nie podaje zaznaczenia.
 Hak myszy działa w osobnym wątku, haka klawiatury nie ma.
+Rozmiar małej ośmiornicy (60–200%) zmienisz suwakiem w Ustawieniach, w zakładce „Wywołanie”.
 
 Instalacja w Windows: [pobierz instalator](https://github.com/XCalibrum/xbpm-desktop/releases/latest/download/XBPM-Desktop-Setup.exe) i otwórz plik. Plik nie jest jeszcze
 podpisany, więc Windows może ostrzec („System Windows ochronił Twój komputer”): kliknij **Więcej informacji**, potem

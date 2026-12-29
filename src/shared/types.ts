@@ -31,6 +31,8 @@ export interface Settings {
   recent: string[];
   showOctopus: boolean;
   trigger: Trigger;
+  /** Size of the small octopus next to a selection, in percent of the normal one. */
+  bubbleSize: number;
   /** Program file names (lower case, like `keepass.exe`) where the octopus ignores the mouse. */
   excluded: string[];
   /** Mouse calling paused from the tray (the shortcut still works). */
@@ -43,6 +45,9 @@ export interface Settings {
   /** Seasonal extras of the XBPM system (snow, a hat on the octopus). */
   seasonEffects: boolean;
 }
+
+/** Range of the size slider of the small octopus next to a selection (percent). */
+export const BUBBLE_SIZE = { min: 60, max: 200, step: 10, normal: 100 } as const;
 
 /** Choices offered for the length of the history. */
 export const HISTORY_LIMITS: readonly number[] = [0, 50, 100, 200, 500, 1000];

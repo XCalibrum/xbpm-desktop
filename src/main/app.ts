@@ -66,7 +66,7 @@ import { GestureReader, bubbleGone, type Gesture, type MouseEvt } from "./gestur
 import { createKeyboard, loadUser32, type Keyboard, type WindowHandle } from "./keyboard";
 import { MouseHook } from "./mouse";
 import { discover, login } from "./oauth";
-import { BUBBLE, IDLE, PANEL_MIN, clampPoint, defaultIdle, panelFromOctopus, panelNearCursor, type Point, type Rect } from "./placement";
+import { IDLE, PANEL_MIN, bubbleSize, clampPoint, defaultIdle, panelFromOctopus, panelNearCursor, type Point, type Rect } from "./placement";
 import { RunTracker } from "./runs";
 import { TaskWatcher, type TaskSource } from "./tasks";
 import { TaskStream } from "./taskstream";
@@ -611,7 +611,7 @@ export class DesktopApp {
   private ensureBubble(): BrowserWindow {
     if (this.bubbleWin && !this.bubbleWin.isDestroyed()) return this.bubbleWin;
     const win = new BrowserWindow({
-      ...BUBBLE,
+      ...bubbleSize(this.store.get().bubbleSize),
       show: false,
       frame: false,
       transparent: true,
@@ -643,7 +643,7 @@ export class DesktopApp {
   private showBubble(at: Point, source: WindowHandle, text: string | null, editable: Editable): void {
     this.hideBubble();
     const win = this.ensureBubble();
-    win.setBounds(panelNearCursor(at, screen.getDisplayNearestPoint(at).workArea, BUBBLE));
+    win.setBounds(panelNearCursor(at, screen.getDisplayNearestPoint(at).workArea, bubbleSize(this.store.get().bubbleSize)));
     win.showInactive();
     this.mouse.watchMoves(true);
     this.bubble = { anchor: at, source, text, editable, timer: this.bubbleTimer() };
@@ -1348,6 +1348,8 @@ export class DesktopApp {
       if (typeof patch?.autostart === "boolean") clean.autostart = patch.autostart;
       if (typeof patch?.showOctopus === "boolean") clean.showOctopus = patch.showOctopus;
       if (TRIGGERS.includes(patch?.trigger as Trigger)) clean.trigger = patch.trigger;
+      // the store keeps it in range
+      if (Number.isFinite(patch?.bubbleSize)) clean.bubbleSize = patch.bubbleSize;
       if (typeof patch?.paused === "boolean") clean.paused = patch.paused;
       if (typeof patch?.taskNotify === "boolean") clean.taskNotify = patch.taskNotify;
       if (THEMES.includes(patch?.theme as Theme)) clean.theme = patch.theme;

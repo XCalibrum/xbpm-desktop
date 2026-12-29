@@ -18,6 +18,11 @@ export const PANEL_MIN: Size = { width: 320, height: 360 };
 export const BUBBLE: Size = { width: 104, height: 90 };
 const MARGIN = 16;
 
+/** The small octopus at the size chosen in the settings (percent of `BUBBLE`). */
+export function bubbleSize(percent: number): Size {
+  return { width: Math.round((BUBBLE.width * percent) / 100), height: Math.round((BUBBLE.height * percent) / 100) };
+}
+
 const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi));
 
 /** Keeps a window of `size` fully inside the work area. */

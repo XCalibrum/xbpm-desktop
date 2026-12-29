@@ -9,6 +9,7 @@ import { fromKeyPress, label as shortcutLabel } from "@shared/accelerator";
 import { normalizeApp } from "@shared/apps";
 import { LANGS, translate, type TextKey } from "@shared/i18n";
 import {
+  BUBBLE_SIZE,
   HISTORY_LIMITS,
   THEMES,
   TRIGGERS,
@@ -357,6 +358,49 @@ function Language({ state }: { state: AppState }) {
   );
 }
 
+/** How big the small octopus next to a selection is, with a preview in its real size. */
+function BubbleSize({ state }: { state: AppState }) {
+  const t = useT(state.settings.lang);
+  const size = state.settings.bubbleSize;
+  return (
+    <div className="field">
+      <label htmlFor="bubble-size">{t("settings.bubbleSize")}</label>
+      <div className="row">
+        <input
+          id="bubble-size"
+          type="range"
+          min={BUBBLE_SIZE.min}
+          max={BUBBLE_SIZE.max}
+          step={BUBBLE_SIZE.step}
+          value={size}
+          aria-valuetext={`${size}%`}
+          onChange={(e) =>
+            void bridge().saveSettings({ bubbleSize: Number(e.target.value) })
+          }
+        />
+        <span className="muted">{size}%</span>
+        <button
+          type="button"
+          className="link"
+          disabled={size === BUBBLE_SIZE.normal}
+          onClick={() =>
+            void bridge().saveSettings({ bubbleSize: BUBBLE_SIZE.normal })
+          }
+        >
+          {t("settings.bubbleSizeReset")}
+        </button>
+      </div>
+      {/* the same proportions as the window of the small octopus (BUBBLE in main/placement) */}
+      <div
+        className="bubble-preview"
+        style={{ width: (104 * size) / 100, height: (90 * size) / 100 }}
+      >
+        <NeuroOctopus mood="happy" />
+      </div>
+    </div>
+  );
+}
+
 function Calling({ state }: { state: AppState }) {
   const t = useT(state.settings.lang);
   return (
@@ -364,6 +408,7 @@ function Calling({ state }: { state: AppState }) {
       <section aria-labelledby="s-trigger">
         <h2 id="s-trigger">{t("settings.trigger")}</h2>
         <TriggerChoice state={state} />
+        {state.settings.trigger === "selection" && <BubbleSize state={state} />}
         <Shortcut state={state} />
       </section>
       {state.settings.trigger !== "shortcut" && (
