@@ -1,6 +1,8 @@
 import { useEffect, useRef } from "react";
 import type { Mood } from "./Octopus";
 import { readSeason, type Season } from "./Season";
+import { usePenguins } from "./Look";
+import { Penguin } from "./Penguin";
 
 /**
  * The neural octopus of the XBPM portal, for the desktop: a mesh in the shape of an octopus. The electrons run
@@ -183,7 +185,14 @@ function drawSeasonal(ctx: CanvasRenderingContext2D, season: Season, X: (u: numb
 }
 
 /** The octopus as a canvas. `electrify` makes it flash and throw sparks every now and then (the one on the desktop). */
-export function NeuroOctopus({ mood, className, electrify = false, rgb }: { mood: Mood; className?: string; electrify?: boolean; rgb?: string }) {
+type Props = { mood: Mood; className?: string; electrify?: boolean; rgb?: string };
+
+/** The mascot of the app: the neural octopus, or a penguin in the XBPM "penguins" look. */
+export function NeuroOctopus(props: Props) {
+  return usePenguins() ? <Penguin {...props} /> : <NeuralCanvas {...props} />;
+}
+
+function NeuralCanvas({ mood, className, electrify = false, rgb }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
   const live = useRef({ mood, electrify, rgb });
   live.current = { mood, electrify, rgb };

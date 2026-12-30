@@ -1,0 +1,18 @@
+import { act, render } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { setLook } from "../Look";
+import { NeuroOctopus } from "../NeuroOctopus";
+
+describe("the penguins look", () => {
+  afterEach(() => act(() => setLook("")));
+
+  it("swaps the octopus for a penguin and back", () => {
+    const { container } = render(<NeuroOctopus mood="busy" className="mini" />);
+    expect(container.querySelector("canvas")).not.toBeNull();
+    act(() => setLook("penguins"));
+    expect(container.querySelector("canvas")).toBeNull();
+    expect(container.querySelector('svg.peng.mini[data-mood="busy"]')).not.toBeNull();
+    act(() => setLook("neuro"));
+    expect(container.querySelector("canvas")).not.toBeNull();
+  });
+});

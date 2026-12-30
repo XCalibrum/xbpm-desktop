@@ -3,6 +3,7 @@ import { BubbleWindow } from "./BubbleWindow";
 import { ChatWindow } from "./ChatWindow";
 import { OctopusWindow } from "./OctopusWindow";
 import { isSeason, setSeason } from "./Season";
+import { setLook } from "./Look";
 import { SettingsWindow } from "./SettingsWindow";
 import { TasksWindow } from "./TasksWindow";
 import { useAppState, useT } from "./bridge";
@@ -19,6 +20,10 @@ export function App({ view }: { view: string }) {
   useEffect(() => {
     setSeason(isSeason(season) ? season : "none");
   }, [season]);
+  const look = state?.account?.look ?? "";
+  useEffect(() => {
+    setLook(look);
+  }, [look]);
   useEffect(() => {
     document.documentElement.lang = state?.settings.lang ?? "pl";
     document.body.dataset.view = view.split("?")[0]!;

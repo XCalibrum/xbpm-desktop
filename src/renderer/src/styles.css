@@ -645,3 +645,21 @@ body[data-view="chat"] { background: linear-gradient(180deg, var(--sea) 0%, var(
 .pilot-args { margin: 2px 0; font-size: 12px; color: var(--foam-muted); overflow-wrap: anywhere; }
 .pilot-args dt, .pilot-args dd { display: inline; margin: 0; }
 .pilot-pre { max-height: 180px; overflow: auto; margin: 4px 0; padding: 6px 8px; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 12px; background: rgb(127 127 127 / 0.14); border-radius: 8px; }
+
+/* --- the penguin of the XBPM "penguins" look (Penguin.tsx) --- */
+.peng-body { transform-origin: 80px 172px; animation: peng-breathe 3.4s ease-in-out infinite; }
+.peng-flap-l, .peng-flap-r { transform-origin: 40px 98px; animation: peng-flap-l 4.2s ease-in-out infinite; }
+.peng-flap-r { transform-origin: 120px 98px; animation-name: peng-flap-r; }
+.peng-eyes { transform-origin: 80px 56px; animation: peng-blink 4.8s ease-in-out infinite; }
+.peng-idle .peng-body { animation: peng-idle 9s ease-in-out infinite; }
+.peng[data-mood="busy"] .peng-body, .peng[data-mood="happy"] .peng-body { animation: peng-hop 0.5s ease-in-out infinite; }
+.peng[data-mood="busy"] .peng-flap-l, .peng[data-mood="busy"] .peng-flap-r { animation-duration: 0.45s; }
+.peng[data-mood="oops"] .peng-body { animation: peng-no 0.5s ease-in-out 3; }
+@keyframes peng-breathe { 50% { transform: scale(1.02, 0.985); } }
+@keyframes peng-flap-l { 50% { transform: rotate(14deg); } }
+@keyframes peng-flap-r { 50% { transform: rotate(-14deg); } }
+@keyframes peng-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.1); } }
+@keyframes peng-hop { 50% { transform: translateY(-7px); } }
+@keyframes peng-no { 25% { transform: rotate(-7deg); } 75% { transform: rotate(7deg); } }
+@keyframes peng-idle { 0%, 80%, 100% { transform: none; } 84% { transform: rotate(-8deg); } 88% { transform: rotate(8deg); } 92% { transform: translateY(-10px); } }
+@media (prefers-reduced-motion: reduce) { .peng * { animation: none !important; } }
