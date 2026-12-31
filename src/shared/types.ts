@@ -89,7 +89,7 @@ export interface Account {
   features?: Features;
   /** Season theme of the XBPM system (`none`, `christmas`, ...), missing on an older XBPM. */
   season?: string;
-  /** Visual style of the XBPM system (`sea`, `neuro`, `drones`, `penguins`, `egypt`), missing on an older XBPM. */
+  /** Visual style of the XBPM system (`sea`, `neuro`, `drones`, `penguins`, `egypt`, `volcano`, `space`, `dungeon`, `elves`), missing on an older XBPM. */
   look?: string;
   /** Language of the account in XBPM (for example `pl` or `en-GB`), when the server tells it. */
   language?: string;

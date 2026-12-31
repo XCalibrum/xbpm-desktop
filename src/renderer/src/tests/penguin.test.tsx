@@ -22,4 +22,11 @@ describe("the penguins look", () => {
     expect(container.querySelector("canvas")).toBeNull();
     expect(container.querySelector("svg[data-camel]")).not.toBeNull();
   });
+
+  it.each(["volcano", "space", "dungeon", "elves"])("shows the character of the %s look", (look) => {
+    const { container } = render(<NeuroOctopus mood="idle" />);
+    act(() => setLook(look));
+    expect(container.querySelector("canvas")).toBeNull();
+    expect(container.querySelector(`svg[data-world="${look}"]`)).not.toBeNull();
+  });
 });

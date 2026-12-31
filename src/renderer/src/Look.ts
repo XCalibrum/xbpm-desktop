@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from "react";
+import { isWorldId, type WorldId } from "./mascots";
 
 /**
- * The visual style of the XBPM system (`look` of `/me`). `egypt` gives a camel, `penguins` swaps the neural octopus for a penguin; every
+ * The visual style of the XBPM system (`look` of `/me`). `egypt` gives a camel, `volcano` a dinosaur, `space` a rocket, `dungeon` a dwarf, `elves` an elf, `penguins` swaps the neural octopus for a penguin; every
  * other value (and an older XBPM, which tells nothing) keeps the octopus.
  */
 let current = "";
@@ -22,6 +23,11 @@ const subscribe = (cb: () => void) => {
 
 export function usePenguins(): boolean {
   return useSyncExternalStore(subscribe, () => current === "penguins", () => false);
+}
+
+/** The `volcano`, `space`, `dungeon` and `elves` looks, drawn from `mascots.ts`; null in every other look. */
+export function useWorld(): WorldId | null {
+  return useSyncExternalStore(subscribe, () => (isWorldId(current) ? current : null), () => null);
 }
 
 /** The `egypt` look: the mascot is a camel. */
