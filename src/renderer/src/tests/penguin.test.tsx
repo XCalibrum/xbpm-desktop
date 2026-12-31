@@ -16,10 +16,10 @@ describe("the penguins look", () => {
     expect(container.querySelector("canvas")).not.toBeNull();
   });
 
-  it("shows an ibis in the egypt look", () => {
+  it("shows a camel in the egypt look", () => {
     const { container } = render(<NeuroOctopus mood="idle" />);
     act(() => setLook("egypt"));
     expect(container.querySelector("canvas")).toBeNull();
-    expect(container.querySelector("svg[data-ibis]")).not.toBeNull();
+    expect(container.querySelector("svg[data-camel]")).not.toBeNull();
   });
 });
