@@ -1,6 +1,6 @@
 # XBPM Desktop
 
-The XBPM octopus on your desktop. Select text in any app, press a shortcut, pick an XBPM process and get the
+The XBPM mascot on your desktop. Select text in any app, press a shortcut, pick an XBPM process and get the
 result back: copy it, or paste it over the selection.
 
 *Polski opis niżej.*
@@ -12,9 +12,9 @@ result back: copy it, or paste it over the selection.
 2. In the app you type your XBPM address and sign in. The browser shows the XBPM sign in and consent pages
    (OAuth 2.0 with PKCE). The app never sees your password and keeps only a refresh token, encrypted by the
    system (Windows DPAPI, macOS Keychain). Without a system store the token stays in memory only.
-3. Select text and click the small octopus, or press `Ctrl+Alt+Space` (you can change it). The octopus opens next to the pointer with the
+3. Select text and click the small mascot, or press `Ctrl+Alt+Space` (you can change it). The mascot opens next to the pointer with the
    processes you may run. Recently used ones come first.
-4. A process with *show result* opens its result in the window. Others run in the background and the octopus
+4. A process with *show result* opens its result in the window. Others run in the background and the mascot
    tells you with a notification and a badge.
 5. When a process waits for you in XBPM (an approval, a question from an agent, a form to fill in), a system
    notification says so. Clicking it opens that task in the browser. The tray menu shows how many tasks wait.
@@ -26,7 +26,7 @@ result back: copy it, or paste it over the selection.
 In XBPM, Settings, System, External apps, Desktop, the administrator can turn on three things (all off by default).
 After turning them on, sign in to the app again, because they need new consent.
 
-- **Tasks in the app.** The octopus panel gets a Tasks button with a count, and a notification opens the task in the
+- **Tasks in the app.** The mascot panel gets a Tasks button with a count, and a notification opens the task in the
   app. A task is shown as a formatted page (headings, tables, links, pictures). Approvals and data to check are
   approved or rejected (a reason is required when rejecting), a question of an agent is answered. Tasks with a form
   to fill in open in XBPM. In a team, **I'll take it** tells the others who works on a task, the list shows who has it,
@@ -56,20 +56,20 @@ asks you to sign in again once.
 
 Chosen in Settings. The keyboard shortcut works in every mode.
 
-- **After selecting** (default): when you select text with the mouse (drag or double click), a small octopus
+- **After selecting** (default): when you select text with the mouse (drag or double click), a small mascot
   appears next to the pointer for 3 seconds. Click it to choose a process. A slider in Settings makes it smaller
   or bigger (60% to 200%).
-- **Ctrl + right click** on the selected text opens the octopus right away (the app's own menu is closed).
+- **Ctrl + right click** on the selected text opens the mascot right away (the app's own menu is closed).
 - **Keyboard shortcut only**: the app does not follow the mouse.
 
 Mouse modes can be paused from the tray menu. In excluded apps (password managers, terminals and remote desktop by
-default, the list is editable) the octopus ignores the mouse.
+default, the list is editable) the mascot ignores the mouse.
 
 ### Reading the selection
 
 First the app asks Windows UI Automation for the selected text of the focused element, which touches neither
 the clipboard nor the keyboard. When the app in front does not tell, the app presses `Ctrl+C` in it only after
-you call the octopus, reads the text and puts your previous clipboard content back (every format). It does not
+you call the mascot, reads the text and puts your previous clipboard content back (every format). It does not
 watch the clipboard and has **no keyboard hook**. The mouse modes use a low level mouse hook only, in its own
 thread, and ignore input injected by other programs. Everything goes through `user32.dll` and UI Automation with
 koffi (no PowerShell, no scripts, no extra native modules).
@@ -86,7 +86,7 @@ redirect with PKCE for the client `xbpm-desktop-web`, which XBPM accepts only on
   iPhone and iPad otherwise). Offline the app opens from its cache and tells you that XBPM cannot be reached.
 - **Works the same:** processes with forms, results, history, tasks (approve, reject, answer), files and images,
   chats with agents, notifications about results and tasks while the app is open or in the background.
-- **Not available** (needs the operating system): the global shortcut, reading the selection, the octopus next to
+- **Not available** (needs the operating system): the global shortcut, reading the selection, the mascot next to
   the pointer, tray, start with the system, pasting the result back, self update.
 - The refresh token lives in the browser's local storage (strict content security policy, scripts of the
   origin only) and is renewed under a lock, so several tabs never reuse it.
@@ -130,11 +130,11 @@ automatic updates are implemented for Windows only. On other systems update by i
    it straight from the address bar) and click **Sign in**.
 2. The browser shows the XBPM sign in and asks you to allow the app. Click **Allow** and go back to the app: it
    says **All set**.
-3. Select text in any app and click the small octopus next to the pointer, or press `Ctrl+Alt+Space`.
+3. Select text in any app and click the small mascot next to the pointer, or press `Ctrl+Alt+Space`.
 
 The app lists only processes made available for it. An XBPM administrator does this once: **Settings**,
-**System**, **External apps**, switch on **Enable the API for apps** and **Desktop octopus**. Then in a process,
-under **Available in apps**, switch on **Desktop octopus** and publish the process.
+**System**, **External apps**, switch on **Enable the API for apps** and **Desktop mascot**. Then in a process,
+under **Available in apps**, switch on **Desktop mascot** and publish the process.
 
 ### Quick install from a terminal
 
@@ -162,7 +162,7 @@ update itself.
 - To allow the app, use its path (`%LOCALAPPDATA%\Programs\xbpm-desktop\XBPM Desktop.exe`) or the file hash.
 - What it does on the computer: a low level **mouse** hook only (no keyboard hook) while a mouse mode is on,
   UI Automation reads of the focused element's selection, `Ctrl+C` / `Ctrl+V` sent only after the person calls the
-  octopus, a global shortcut through the system API. Network traffic goes only to the XBPM server set by the
+  mascot, a global shortcut through the system API. Network traffic goes only to the XBPM server set by the
   person and to GitHub for updates. No telemetry.
 - Settings are in `%APPDATA%\XBPM Desktop\settings.json`, the refresh token in `session.bin` next to it,
   encrypted with DPAPI for the Windows account.
@@ -208,17 +208,17 @@ license by Calibrum, the owner of its rights.
 ## Po polsku
 
 
-Ośmiornica XBPM na pulpicie. Zaznacz tekst w dowolnej aplikacji, naciśnij skrót, wybierz proces XBPM i odbierz
+Maskotka XBPM na pulpicie. Zaznacz tekst w dowolnej aplikacji, naciśnij skrót, wybierz proces XBPM i odbierz
 wynik: skopiuj go albo wklej w miejsce zaznaczenia.
 
 1. W XBPM administrator włącza API zewnętrzne (Ustawienia, zakładka System), a w procesie ustawia
    „Dostępny w: pulpit”.
 2. W aplikacji wpisujesz adres XBPM i logujesz się w przeglądarce (OAuth 2.0 z PKCE). Aplikacja nie zna hasła,
    trzyma tylko token odświeżający zaszyfrowany przez system.
-3. Zaznacz tekst i naciśnij `Ctrl+Alt+Space` (skrót można zmienić). Ośmiornica pokazuje procesy, ostatnio
+3. Zaznacz tekst i naciśnij `Ctrl+Alt+Space` (skrót można zmienić). Maskotka pokazuje procesy, ostatnio
    używane na górze.
 4. Proces z opcją „Pokaż wynik od razu” pokazuje wynik w oknie. Pozostałe działają w tle, a o końcu informuje
-   powiadomienie i znaczek na ośmiornicy.
+   powiadomienie i znaczek na maskotce.
 5. Gdy proces czeka na Ciebie w XBPM (akceptacja, pytanie agenta, formularz do wypełnienia), pokazuje się
    powiadomienie systemowe. Kliknięcie otwiera to zadanie w przeglądarce, a menu ikony w zasobniku pokazuje, ile
    zadań czeka. Aplikacja pyta XBPM o Twoje otwarte zadania co minutę (i zaraz po wybudzeniu komputera), więc działa
@@ -239,13 +239,13 @@ Odpowiedź pojawia się na żywo (sformatowana jak zadanie), możesz ją przerwa
 wcześniejszej z historii (szukanie, tylko z gwiazdką) i ją kontynuować. To te same rozmowy co w XBPM. Widać tylko
 agentów z włączonym „Dostępny w aplikacji desktop”, do których masz dostęp.
 
-Sposób wywołania wybierasz w Ustawieniach (skrót działa zawsze): „Po zaznaczeniu” (mała ośmiornica przy
+Sposób wywołania wybierasz w Ustawieniach (skrót działa zawsze): „Po zaznaczeniu” (mała maskotka przy
 kursorze po zaznaczeniu myszą, domyślnie), „Ctrl + prawy przycisk” albo „Tylko skrót klawiszowy”. Reagowanie na
 mysz wstrzymasz z menu ikony w zasobniku, a w wykluczonych aplikacjach (menedżery haseł, terminale, pulpit zdalny,
-listę można zmienić) ośmiornica nie reaguje na mysz. Zaznaczenie aplikacja czyta najpierw przez UI Automation,
-bez schowka. `Ctrl+C` wysyła dopiero po wywołaniu ośmiornicy i tylko wtedy, gdy aplikacja nie podaje zaznaczenia.
+listę można zmienić) maskotka nie reaguje na mysz. Zaznaczenie aplikacja czyta najpierw przez UI Automation,
+bez schowka. `Ctrl+C` wysyła dopiero po wywołaniu maskotki i tylko wtedy, gdy aplikacja nie podaje zaznaczenia.
 Hak myszy działa w osobnym wątku, haka klawiatury nie ma.
-Rozmiar małej ośmiornicy (60–200%) zmienisz suwakiem w Ustawieniach, w zakładce „Wywołanie”.
+Rozmiar małej maskotki (60–200%) zmienisz suwakiem w Ustawieniach, w zakładce „Wywołanie”.
 
 Instalacja w Windows: [pobierz instalator](https://github.com/XCalibrum/xbpm-desktop/releases/latest/download/XBPM-Desktop-Setup.exe) i otwórz plik. Plik nie jest jeszcze
 podpisany, więc Windows może ostrzec („System Windows ochronił Twój komputer”): kliknij **Więcej informacji**, potem
@@ -260,9 +260,9 @@ w Windows.
 
 Połączenie z XBPM: przy pierwszym uruchomieniu aplikacja otwiera ustawienia. Wpisz adres, pod którym otwierasz XBPM
 w przeglądarce (można go wkleić prosto z paska adresu), kliknij **Zaloguj** i w przeglądarce **Zezwól**. Aplikacja
-pokaże „Gotowe”. Proces trafia do ośmiornicy, gdy administrator XBPM włączy w **Ustawienia**, **System**,
-**Aplikacje zewnętrzne** przełączniki **Włącz API dla aplikacji** i **Ośmiornica na pulpicie**, a w procesie, w sekcji
-**Dostępny w aplikacjach**, włączy **Ośmiornica na pulpicie** i opublikuje proces.
+pokaże „Gotowe”. Proces trafia do maskotki, gdy administrator XBPM włączy w **Ustawienia**, **System**,
+**Aplikacje zewnętrzne** przełączniki **Włącz API dla aplikacji** i **Maskotka na pulpicie**, a w procesie, w sekcji
+**Dostępny w aplikacjach**, włączy **Maskotka na pulpicie** i opublikuje proces.
 
 Szybka instalacja z terminala: Windows `irm https://raw.githubusercontent.com/XCalibrum/xbpm-desktop/main/scripts/install/install.ps1 | iex`,
 macOS i Linux `curl -fsSL https://raw.githubusercontent.com/XCalibrum/xbpm-desktop/main/scripts/install/install.sh | sh`
@@ -295,6 +295,6 @@ Logowanie to przekierowanie OAuth z PKCE dla klienta `xbpm-desktop-web`, który 
   nieosiągalny.
 - **Działa tak samo:** procesy z formularzami, wyniki, historia, zadania (zatwierdzanie, odrzucanie, odpowiedzi), pliki i
   obrazy, rozmowy z agentami, powiadomienia o wynikach i zadaniach, gdy aplikacja jest otwarta albo działa w tle.
-- **Niedostępne** (wymaga systemu): globalny skrót, czytanie zaznaczenia, ośmiornica przy kursorze, zasobnik, start z
+- **Niedostępne** (wymaga systemu): globalny skrót, czytanie zaznaczenia, maskotka przy kursorze, zasobnik, start z
   systemem, wklejanie wyniku z powrotem, samoaktualizacja.
 

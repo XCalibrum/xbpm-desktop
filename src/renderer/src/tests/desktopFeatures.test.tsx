@@ -214,7 +214,7 @@ describe("attachments in the prompt", () => {
 describe("prompt, theme, language and season", () => {
   it("says how the text gets in for the chosen way of calling", async () => {
     for (const [trigger, text] of [
-      ["selection", /kliknij ośmiornicę/],
+      ["selection", /kliknij maskotkę/],
       ["ctrlRight", /prawym przyciskiem z wciśniętym Ctrl/],
       ["shortcut", /naciśnij Ctrl/],
     ] as const) {
@@ -232,7 +232,7 @@ describe("prompt, theme, language and season", () => {
     const fake = installBridge({ ...base, settings: { ...base.settings, trigger: "selection", bubbleSize: 140 } });
     render(<App view="settings" />);
     await userEvent.click(await screen.findByRole("tab", { name: "Wywołanie" }));
-    fireEvent.change(screen.getByLabelText("Rozmiar małej ośmiornicy"), { target: { value: "170" } });
+    fireEvent.change(screen.getByLabelText("Rozmiar małej maskotki"), { target: { value: "170" } });
     expect(fake.bridge.saveSettings).toHaveBeenCalledWith({ bubbleSize: 170 });
     await userEvent.click(screen.getByRole("button", { name: "Domyślny" }));
     expect(fake.bridge.saveSettings).toHaveBeenCalledWith({ bubbleSize: 100 });

@@ -23,7 +23,7 @@ describe("octopus panel", () => {
   it("shows the captured text even when it arrives before the panel", async () => {
     const fake = installBridge(makeState({ mode: "idle" }));
     render(<App view="octopus" />);
-    await screen.findByRole("button", { name: /Ośmiornica XBPM/ });
+    await screen.findByRole("button", { name: /Maskotka XBPM/ });
     act(() => {
       fake.push({ mode: "panel" });
       fake.capture({ text: "Teh quick fox", fromSelection: true });
@@ -361,7 +361,7 @@ describe("settings window", () => {
     });
     render(<App view="settings" />);
     expect(
-      await screen.findByText("Witaj! Połącz ośmiornicę z XBPM."),
+      await screen.findByText("Witaj! Połącz maskotkę z XBPM."),
     ).toBeInTheDocument();
     const box = await screen.findByLabelText("Adres XBPM");
     await userEvent.type(box, "http://xbpm.example.com");
@@ -427,7 +427,7 @@ describe("settings window", () => {
       await screen.findByText(/Zalogowano jako Anna Nowak/),
     ).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent(
-      "kliknij małą ośmiornicę przy kursorze albo naciśnij Ctrl + Alt + Space",
+      "kliknij małą maskotkę przy kursorze albo naciśnij Ctrl + Alt + Space",
     );
     await userEvent.click(
       screen.getByRole("button", { name: "Wypróbuj teraz" }),
