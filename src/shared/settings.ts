@@ -1,7 +1,7 @@
 import { DEFAULT_SHORTCUT } from "./accelerator";
 import { DEFAULT_EXCLUDED, cleanExcluded } from "./apps";
 import { isLang } from "./i18n";
-import { BUBBLE_SIZE, DEFAULT_HISTORY_LIMIT, THEMES, TRIGGERS, type Lang, type Settings, type Theme, type Trigger } from "./types";
+import { BUBBLE_SIZE, DEFAULT_HISTORY_LIMIT, OCTOPUS_SIZE, THEMES, TRIGGERS, type Lang, type Settings, type Theme, type Trigger } from "./types";
 
 /** Settings defaults and checks, shared by the Electron app (file on disk) and the browser app (local storage). */
 export const MAX_RECENT = 8;
@@ -18,6 +18,8 @@ export function defaults(lang: Lang): Settings {
     showOctopus: true,
     trigger: "selection",
     bubbleSize: BUBBLE_SIZE.normal,
+    octopusSize: OCTOPUS_SIZE.normal,
+    clipAuto: false,
     excluded: [...DEFAULT_EXCLUDED],
     paused: false,
     historyLimit: DEFAULT_HISTORY_LIMIT,
@@ -26,6 +28,9 @@ export function defaults(lang: Lang): Settings {
     seasonEffects: true,
   };
 }
+
+const percent = (v: unknown, range: { min: number; max: number }, fallback: number) =>
+  typeof v === "number" && Number.isFinite(v) ? Math.min(range.max, Math.max(range.min, Math.round(v))) : fallback;
 
 /** Settings read from disk, with every field checked (a damaged file falls back to defaults field by field). */
 export function sanitize(raw: unknown, fallback: Settings): Settings {
@@ -46,10 +51,9 @@ export function sanitize(raw: unknown, fallback: Settings): Settings {
       : fallback.recent,
     showOctopus: typeof o.showOctopus === "boolean" ? o.showOctopus : fallback.showOctopus,
     trigger: TRIGGERS.includes(o.trigger as Trigger) ? (o.trigger as Trigger) : fallback.trigger,
-    bubbleSize:
-      typeof o.bubbleSize === "number" && Number.isFinite(o.bubbleSize)
-        ? Math.min(BUBBLE_SIZE.max, Math.max(BUBBLE_SIZE.min, Math.round(o.bubbleSize)))
-        : fallback.bubbleSize,
+    bubbleSize: percent(o.bubbleSize, BUBBLE_SIZE, fallback.bubbleSize),
+    octopusSize: percent(o.octopusSize, OCTOPUS_SIZE, fallback.octopusSize),
+    clipAuto: typeof o.clipAuto === "boolean" ? o.clipAuto : fallback.clipAuto,
     excluded: Array.isArray(o.excluded) ? cleanExcluded(o.excluded) : [...fallback.excluded],
     paused: typeof o.paused === "boolean" ? o.paused : fallback.paused,
     historyLimit:

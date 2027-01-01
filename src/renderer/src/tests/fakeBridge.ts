@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 import type { XbpmBridge } from "@shared/bridge";
-import type { Account, AppState, AssetResult, AttachmentRef, Capture, ChannelProcess, Chat, ChatAgent, ChatBrief, ChatEvent, ChatMessage, ChatQuery, HistoryEntry, OpenTask, Page, Pilot, PilotActivity, PilotBrief, PilotPress, Result, RunKnowledge, StartRequest, TaskClaim, TaskDecision, TaskDetail, TrackedRun } from "@shared/types";
+import type { Account, AppState, AssetResult, AttachmentRef, Capture, ClipAction, ChannelProcess, Chat, ChatAgent, ChatBrief, ChatEvent, ChatMessage, ChatQuery, HistoryEntry, OpenTask, Page, Pilot, PilotActivity, PilotBrief, PilotPress, Result, RunKnowledge, StartRequest, TaskClaim, TaskDecision, TaskDetail, TrackedRun } from "@shared/types";
 import type { PickedFile, UploadRequest } from "@shared/bridge";
 import { DEFAULT_SHORTCUT } from "@shared/accelerator";
 
@@ -40,6 +40,8 @@ export function makeState(patch: Partial<AppState> = {}): AppState {
       recent: [],
       showOctopus: true,
       bubbleSize: 100,
+      octopusSize: 100,
+      clipAuto: false,
       trigger: "selection",
       excluded: ["keepass.exe"],
       paused: false,
@@ -100,6 +102,7 @@ export function installBridge(state: AppState) {
     openRun: vi.fn(async () => {}),
     copy: vi.fn(async () => {}),
     pasteBack: vi.fn(async () => true),
+    clipQueue: vi.fn(async (_action: ClipAction) => true),
     openPanel: vi.fn(),
     tryPanel: vi.fn(),
     closePanel: vi.fn(),

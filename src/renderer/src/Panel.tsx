@@ -18,6 +18,7 @@ import {
 } from "@shared/types";
 import { AgentsView } from "./Agents";
 import { AttachmentBar, filesOf, useAttachments } from "./Attachments";
+import { ClipTile, ClipView } from "./ClipQueue";
 import { extras } from "./extras";
 import { RunKnowledge } from "./RunKnowledge";
 import { Icon, IconButton } from "./Icons";
@@ -35,7 +36,8 @@ type View =
   | { kind: "background" }
   | { kind: "history" }
   | { kind: "agents" }
-  | { kind: "pilot" };
+  | { kind: "pilot" }
+  | { kind: "clip" };
 
 type Loaded =
   | { status: "loading" }
@@ -813,7 +815,9 @@ export function Panel({
         )}
       </header>
 
-      {!signedIn ? (
+      {view.kind === "clip" && state.clipQueue ? (
+        <ClipView clip={state.clipQueue} t={t} onBack={() => setView({ kind: "list" })} />
+      ) : !signedIn ? (
         isWeb() ? (
           <WebSignIn state={state} t={t} />
         ) : (
@@ -826,6 +830,7 @@ export function Panel({
             >
               {t("panel.openSettings")}
             </button>
+            {state.clipQueue && <ClipTile clip={state.clipQueue} t={t} onOpen={() => setView({ kind: "clip" })} />}
           </section>
         )
       ) : view.kind === "run" && shown ? (
@@ -996,6 +1001,9 @@ export function Panel({
                 </button>
               ))}
             </div>
+          )}
+          {state.clipQueue && !query.trim() && (
+            <ClipTile clip={state.clipQueue} t={t} onOpen={() => setView({ kind: "clip" })} />
           )}
           <ul
             className="processes"

@@ -51,7 +51,7 @@ describe("settings", () => {
 describe("size of the small octopus", () => {
   it("stays in range and scales the window", () => {
     const base = defaults("pl");
-    expect(sanitize({ bubbleSize: 5 }, base).bubbleSize).toBe(60);
+    expect(sanitize({ bubbleSize: 5 }, base).bubbleSize).toBe(30);
     expect(sanitize({ bubbleSize: 900 }, base).bubbleSize).toBe(200);
     expect(sanitize({ bubbleSize: "big" }, base).bubbleSize).toBe(100);
     expect(bubbleSize(100)).toEqual(BUBBLE);
@@ -89,6 +89,8 @@ function fakeUser32(heldFor = 0) {
   let polls = 0;
   const u: User32 = {
     GetForegroundWindow: () => "hwnd-1",
+    GetClipboardSequenceNumber: () => 1,
+    hasClipboardFormat: () => false,
     SetForegroundWindow: () => true,
     IsWindow: (h) => h === "hwnd-1",
     GetAsyncKeyState: (vk) => (vk === VK.MENU && polls++ < heldFor ? 0x8000 : 0),
@@ -169,6 +171,9 @@ describe("selection", () => {
       menuOpen: () => false,
       escape: async () => {},
       paste: async () => {},
+      pasteHeld: async () => {},
+      clipboardSequence: () => 0,
+      clipboardConcealed: () => false,
       copy: vi.fn(async () => {
         if (copied) setTimeout(() => (content = [copied]), 5);
       }),

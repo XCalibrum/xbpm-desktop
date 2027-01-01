@@ -23,6 +23,16 @@ export function bubbleSize(percent: number): Size {
   return { width: Math.round((BUBBLE.width * percent) / 100), height: Math.round((BUBBLE.height * percent) / 100) };
 }
 
+/** The mascot on the desktop at the size chosen in the settings (percent of `IDLE`). */
+export function idleSize(percent: number): Size {
+  return { width: Math.round((IDLE.width * percent) / 100), height: Math.round((IDLE.height * percent) / 100) };
+}
+
+/** A window that changes its size grows and shrinks around its middle, and stays on the screen. */
+export function resizeAround(p: Point, from: Size, to: Size, work: Rect): Point {
+  return clampPoint({ x: p.x + (from.width - to.width) / 2, y: p.y + (from.height - to.height) / 2 }, to, work);
+}
+
 const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi));
 
 /** Keeps a window of `size` fully inside the work area. */
@@ -34,10 +44,10 @@ export function clampPoint(p: Point, size: Size, work: Rect): Point {
 }
 
 /** First start: bottom right corner, above the taskbar. */
-export function defaultIdle(work: Rect): Point {
+export function defaultIdle(work: Rect, size: Size = IDLE): Point {
   return {
-    x: work.x + work.width - IDLE.width - MARGIN,
-    y: work.y + work.height - IDLE.height - MARGIN,
+    x: work.x + work.width - size.width - MARGIN,
+    y: work.y + work.height - size.height - MARGIN,
   };
 }
 

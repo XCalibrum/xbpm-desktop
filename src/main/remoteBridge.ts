@@ -603,6 +603,7 @@ export abstract class RemoteBridge implements XbpmBridge {
 
   copy = (text: string) => this.host.copy(text.slice(0, 200_000));
   pasteBack = async (): Promise<boolean> => false;
+  clipQueue = async (): Promise<boolean> => false;
 
   // desktop only: there is nothing to do without the operating system
   onCapture = (): (() => void) => () => undefined;

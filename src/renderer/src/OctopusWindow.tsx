@@ -3,6 +3,7 @@ import { TERMINAL, type AppState, type Capture } from "@shared/types";
 import { type Mood } from "./Octopus";
 import { NeuroOctopus } from "./NeuroOctopus";
 import { Panel } from "./Panel";
+import { ClipArt } from "./ClipQueue";
 import { bridge, useT } from "./bridge";
 
 /** Mood of the idle octopus from the runs: working, a fresh result, a fresh failure, or resting. */
@@ -25,6 +26,12 @@ function IdleOctopus({ state }: { state: AppState }) {
   const t = useT(state.settings.lang);
   const press = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const unseen = unseenCount(state);
+  const queue = state.clipQueue && state.clipQueue.mode !== "off" ? state.clipQueue : null;
+  const pasting = Boolean(queue && (queue.mode === "paste" || (queue.auto && queue.next > 0)));
+  const clipCount = queue ? queue.items.length - (pasting ? queue.next : 0) : 0;
+  // the automatic mode is always on, so it shows up only while something waits
+  const clip = queue && (!queue.auto || clipCount > 0) ? queue : null;
+  const clipText = clip ? t(pasting ? "clip.left" : "clip.count", { count: clipCount }) : "";
 
   const down = (e: PointerEvent<HTMLButtonElement>) => {
     if (e.button !== 0) return;
@@ -51,7 +58,7 @@ function IdleOctopus({ state }: { state: AppState }) {
     else bridge().openPanel();
   };
 
-  const name = unseen ? `${t("octo.label")} ${t("octo.unseen", { count: unseen })}` : t("octo.label");
+  const name = [t("octo.label"), unseen ? t("octo.unseen", { count: unseen }) : "", clipText].filter(Boolean).join(" ");
   return (
     <button
       type="button"
@@ -70,6 +77,12 @@ function IdleOctopus({ state }: { state: AppState }) {
       {unseen > 0 && (
         <span className="badge" data-testid="badge">
           {unseen}
+        </span>
+      )}
+      {clip && (
+        <span className={`clip-badge ${pasting ? "paste" : "collect"}`} data-testid="clip-badge">
+          <ClipArt />
+          {clipCount}
         </span>
       )}
     </button>

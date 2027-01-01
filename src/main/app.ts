@@ -46,6 +46,7 @@ import {
   type TaskDecision,
   type TaskDetail,
   type Capture,
+  type ClipAction,
   type Editable,
   type ChannelProcess,
   type OctoMode,
@@ -61,12 +62,13 @@ import { MAX_ASSET_BYTES, isImageType, planAsset, toDataUri } from "./assets";
 import { ChatStreams } from "./chats";
 import { XbpmClient } from "./client";
 import { electronClip } from "./clip";
+import { ClipQueue } from "./clipQueue";
 import { AppError, toBridge } from "./errors";
 import { GestureReader, bubbleGone, type Gesture, type MouseEvt } from "./gesture";
 import { createKeyboard, loadUser32, type Keyboard, type WindowHandle } from "./keyboard";
 import { MouseHook } from "./mouse";
 import { discover, login } from "./oauth";
-import { IDLE, PANEL_MIN, bubbleSize, clampPoint, defaultIdle, panelFromOctopus, panelNearCursor, type Point, type Rect } from "./placement";
+import { PANEL_MIN, bubbleSize, clampPoint, defaultIdle, idleSize, resizeAround, panelFromOctopus, panelNearCursor, type Point, type Rect } from "./placement";
 import { RunTracker } from "./runs";
 import { TaskWatcher, type TaskSource } from "./tasks";
 import { TaskStream } from "./taskstream";
@@ -120,6 +122,9 @@ function settingsOverlay() {
 }
 const TITLE_BAR = 34;
 
+/** Taken only while copy & paste in a row is pasting. */
+const PASTE_KEY = "CommandOrControl+V";
+
 /** The whole desktop app: one octopus window (idle or panel), the settings window, the tray icon. */
 export class DesktopApp {
   private readonly store: SettingsStore;
@@ -132,6 +137,9 @@ export class DesktopApp {
   /** One chat window per agent. */
   private readonly chatWins = new Map<string, BrowserWindow>();
   private keyboard: Keyboard | null = null;
+  private clipQueue: ClipQueue | null = null;
+  /** The registered shortcut that calls the octopus. */
+  private summonKey = "";
   private client: XbpmClient | null = null;
   private clientFor = "";
   private account: Account | null = null;
@@ -206,6 +214,8 @@ export class DesktopApp {
   async start(): Promise<void> {
     const user32 = await loadUser32();
     this.keyboard = user32 ? createKeyboard(user32) : null;
+    this.clipQueue = this.keyboard ? this.createClipQueue(this.keyboard) : null;
+    this.clipQueue?.setAuto(this.store.get().clipAuto);
     this.handleIpc();
     this.octo = this.createOcto();
     this.createTray();
@@ -239,6 +249,7 @@ export class DesktopApp {
     this.stream.stop();
     this.chats.stopAll();
     this.mouse.stop();
+    this.clipQueue?.dispose();
     this.uia.dispose();
     this.updates.dispose();
     if (this.frontTimer) clearInterval(this.frontTimer);
@@ -275,19 +286,23 @@ export class DesktopApp {
     return join(this.resources, process.platform === "win32" ? "icon.ico" : "icon.png");
   }
 
+  private idleSize() {
+    return idleSize(this.store.get().octopusSize);
+  }
+
   private idlePoint(): Point {
     const work = screen.getPrimaryDisplay().workArea;
     const saved = this.store.get().position;
-    if (!saved) return defaultIdle(work);
+    if (!saved) return defaultIdle(work, this.idleSize());
     const near = screen.getDisplayNearestPoint(saved).workArea;
-    return clampPoint(saved, IDLE, near);
+    return clampPoint(saved, this.idleSize(), near);
   }
 
   private createOcto(): BrowserWindow {
     const p = this.idlePoint();
     const win = new BrowserWindow({
       ...p,
-      ...IDLE,
+      ...this.idleSize(),
       show: false,
       frame: false,
       transparent: true,
@@ -475,7 +490,7 @@ export class DesktopApp {
     }
     this.pinned = false;
     const p = this.idlePoint();
-    this.setMode("idle", { ...p, ...IDLE });
+    this.setMode("idle", { ...p, ...this.idleSize() });
     if (!this.store.get().showOctopus) this.octo.hide();
   }
 
@@ -524,7 +539,8 @@ export class DesktopApp {
     if (!kb) return "";
     if (!kb.same(kb.foreground(), source) && !kb.focus(source)) return "";
     try {
-      return await captureSelection(kb, electronClip);
+      const capture = () => captureSelection(kb, electronClip);
+      return await (this.clipQueue ? this.clipQueue.quiet(capture) : capture());
     } catch {
       return "";
     }
@@ -679,6 +695,76 @@ export class DesktopApp {
     this.showPanel({ text, fromSelection: Boolean(text), editable: b.text === null ? "unknown" : b.editable }, "cursor");
   }
 
+  // --- copy & paste in a row ----------------------------------------------------------------------------
+
+  private createClipQueue(kb: Keyboard): ClipQueue {
+    return new ClipQueue({
+      readText: () => electronClip.readText(),
+      writeText: async (text) => {
+        await clipboard.writeText(text);
+      },
+      sequence: () => kb.clipboardSequence(),
+      concealed: () => kb.clipboardConcealed(),
+      bindPaste: (handler) => globalShortcut.register(PASTE_KEY, handler),
+      unbindPaste: () => globalShortcut.unregister(PASTE_KEY),
+      sendPaste: () => kb.pasteHeld(),
+      changed: () => this.broadcast(),
+      finished: (count) => {
+        if (Notification.isSupported()) this.toast(this.t("clip.done", { count }), "", () => this.showPanel(null, "octopus"));
+      },
+    });
+  }
+
+  private async onClipAction(action: ClipAction): Promise<boolean> {
+    const queue = this.clipQueue;
+    if (!queue) return false;
+    switch (action?.kind) {
+      case "collect":
+        queue.collect();
+        return true;
+      case "stop":
+        queue.stop();
+        return true;
+      case "clear":
+        queue.clear();
+        return true;
+      case "remove":
+        queue.remove(Number(action.id));
+        return true;
+      case "paste": {
+        const ok = await queue.paste();
+        // the panel makes way, so Ctrl+V goes where the person was working
+        if (ok && this.mode === "panel") {
+          this.closePanel();
+          if (this.lastOther) this.keyboard?.focus(this.lastOther);
+        }
+        return ok;
+      }
+      default:
+        return false;
+    }
+  }
+
+  private clipMenu(): Electron.MenuItemConstructorOptions[] {
+    const clip = this.clipQueue?.state();
+    if (!clip) return [];
+    const item = (label: string, kind: "collect" | "stop" | "paste") => ({ label, click: () => void this.onClipAction({ kind }) });
+    const auto = {
+      label: this.t("clip.auto"),
+      type: "checkbox" as const,
+      checked: Boolean(clip.auto),
+      click: () => void this.saveSettings({ clipAuto: !clip.auto }),
+    };
+    if (clip.auto) return [{ type: "separator" }, auto, { type: "separator" }];
+    return [
+      { type: "separator" },
+      auto,
+      ...(clip.mode === "off" ? [item(this.t("clip.collect"), "collect")] : [item(this.t("clip.stop"), "stop")]),
+      ...(clip.items.length && clip.mode !== "paste" ? [item(this.t("clip.paste"), "paste")] : []),
+      { type: "separator" },
+    ];
+  }
+
   // --- tray and shortcut --------------------------------------------------------------------------------
 
   private createTray(): void {
@@ -718,6 +804,7 @@ export class DesktopApp {
                 click: () => this.saveSettings({ paused: !s.paused }),
               },
             ]),
+        ...this.clipMenu(),
         { label: this.t("tray.settings"), click: () => this.openSettings() },
         ...(this.updates.downloaded
           ? [{ label: this.t("tray.update", { version: this.updates.downloaded }), click: () => this.updates.installNow() }]
@@ -729,12 +816,20 @@ export class DesktopApp {
   }
 
   private applyShortcut(accelerator: string): boolean {
-    globalShortcut.unregisterAll();
+    this.dropShortcut();
     try {
-      return globalShortcut.register(accelerator, () => void this.summon());
+      const registered = globalShortcut.register(accelerator, () => void this.summon());
+      if (registered) this.summonKey = accelerator;
+      return registered;
     } catch {
       return false;
     }
+  }
+
+  /** Only the calling shortcut: a Ctrl+V taken for copy & paste in a row stays. */
+  private dropShortcut(): void {
+    if (this.summonKey) globalShortcut.unregister(this.summonKey);
+    this.summonKey = "";
   }
 
   private setShortcut(accelerator: string): Result<AppState> {
@@ -760,6 +855,15 @@ export class DesktopApp {
     else app.setLoginItemSettings({ openAtLogin, path: process.execPath, args: [app.getAppPath()] });
   }
 
+  private resizeOcto(before: number): void {
+    const { position, octopusSize } = this.store.get();
+    if (position) {
+      const work = screen.getDisplayNearestPoint(position).workArea;
+      this.store.update({ position: resizeAround(position, idleSize(before), idleSize(octopusSize), work) });
+    }
+    if (this.mode === "idle") this.octo.setBounds({ ...this.idlePoint(), ...this.idleSize() });
+  }
+
   private saveSettings(patch: SettingsPatch): Result<AppState> {
     const before = this.store.get();
     const next = this.store.update(patch);
@@ -771,6 +875,8 @@ export class DesktopApp {
       if (next.showOctopus) this.octo.showInactive();
       else if (this.mode === "idle") this.octo.hide();
     }
+    if (next.octopusSize !== before.octopusSize) this.resizeOcto(before.octopusSize);
+    if (next.clipAuto !== before.clipAuto) this.clipQueue?.setAuto(next.clipAuto);
     if (next.lang !== before.lang && this.settingsWin) this.settingsWin.setTitle(`${this.t("app.name")}: ${this.t("settings.title")}`);
     if (next.historyLimit !== before.historyLimit) this.history.trim();
     if (next.trigger !== before.trigger || next.paused !== before.paused) void this.applyTrigger();
@@ -1255,14 +1361,17 @@ export class DesktopApp {
 
   /** Puts the result in the clipboard, returns to the window the text came from and pastes it over the selection. */
   private async pasteBack(text: string): Promise<boolean> {
-    await clipboard.writeText(text);
-    const source = this.source;
-    if (!this.keyboard || !source) return false;
-    this.closePanel();
-    if (!this.keyboard.focus(source)) return false;
-    await new Promise((r) => setTimeout(r, 120));
-    await this.keyboard.paste();
-    return true;
+    const run = async () => {
+      await clipboard.writeText(text);
+      const source = this.source;
+      if (!this.keyboard || !source) return false;
+      this.closePanel();
+      if (!this.keyboard.focus(source)) return false;
+      await new Promise((r) => setTimeout(r, 120));
+      await this.keyboard.paste();
+      return true;
+    };
+    return this.clipQueue ? this.clipQueue.quiet(run) : run();
   }
 
   private openRun(id: string): void {
@@ -1287,6 +1396,7 @@ export class DesktopApp {
       selfUpdate: this.updates.enabled,
       tasks: { status: this.tasks.status, count: this.tasks.list().length, stamp: this.tasks.list().map((t) => t.id).join(",") },
       features: this.features(),
+      clipQueue: this.clipQueue?.state() ?? null,
     };
   }
 
@@ -1334,6 +1444,7 @@ export class DesktopApp {
     handle(CH.runKnowledge, async (id: string) => (await this.ensureClient()).runKnowledge(str(id, 36)));
     handle(CH.copy, (text: string) => clipboard.writeText(str(text, 200_000)));
     handle(CH.paste, (text: string) => this.pasteBack(str(text, 200_000)));
+    handle(CH.clipQueue, (action: ClipAction) => this.onClipAction(action));
     handle(CH.saveSettings, (patch: SettingsPatch) => {
       const clean: SettingsPatch = {};
       if (isLang(patch?.lang)) {
@@ -1350,6 +1461,8 @@ export class DesktopApp {
       if (TRIGGERS.includes(patch?.trigger as Trigger)) clean.trigger = patch.trigger;
       // the store keeps it in range
       if (Number.isFinite(patch?.bubbleSize)) clean.bubbleSize = patch.bubbleSize;
+      if (Number.isFinite(patch?.octopusSize)) clean.octopusSize = patch.octopusSize;
+      if (typeof patch?.clipAuto === "boolean") clean.clipAuto = patch.clipAuto;
       if (typeof patch?.paused === "boolean") clean.paused = patch.paused;
       if (typeof patch?.taskNotify === "boolean") clean.taskNotify = patch.taskNotify;
       if (THEMES.includes(patch?.theme as Theme)) clean.theme = patch.theme;
@@ -1424,7 +1537,7 @@ export class DesktopApp {
     handle(CH.historyClear, () => this.history.clear());
     handle(CH.setShortcut, (acc: string) => this.setShortcut(str(acc, 60)));
     handle(CH.pauseShortcut, (paused: boolean) => {
-      if (paused) globalShortcut.unregisterAll();
+      if (paused) this.dropShortcut();
       else this.applyShortcut(this.store.get().shortcut);
     });
     handle(CH.signIn, (server: string) => this.signIn(str(server, 500)));
@@ -1501,7 +1614,7 @@ export class DesktopApp {
       this.dragSize = null;
       if (this.mode === "idle") {
         const b = this.octo.getBounds();
-        const p = clampPoint(b, IDLE, screen.getDisplayMatching(b).workArea);
+        const p = clampPoint(b, this.idleSize(), screen.getDisplayMatching(b).workArea);
         this.octo.setPosition(p.x, p.y);
         this.store.update({ position: p });
       }

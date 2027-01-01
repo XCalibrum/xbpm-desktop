@@ -33,6 +33,10 @@ export interface Settings {
   trigger: Trigger;
   /** Size of the small octopus next to a selection, in percent of the normal one. */
   bubbleSize: number;
+  /** Size of the mascot on the desktop, in percent of the normal one. */
+  octopusSize: number;
+  /** Copy & paste in a row without switching: every Ctrl+C stacks up, every Ctrl+V gives the next one. */
+  clipAuto: boolean;
   /** Program file names (lower case, like `keepass.exe`) where the octopus ignores the mouse. */
   excluded: string[];
   /** Mouse calling paused from the tray (the shortcut still works). */
@@ -47,7 +51,9 @@ export interface Settings {
 }
 
 /** Range of the size slider of the small octopus next to a selection (percent). */
-export const BUBBLE_SIZE = { min: 60, max: 200, step: 10, normal: 100 } as const;
+export const BUBBLE_SIZE = { min: 30, max: 200, step: 10, normal: 100 } as const;
+/** Range of the size slider of the mascot on the desktop (percent). */
+export const OCTOPUS_SIZE = { min: 40, max: 200, step: 10, normal: 100 } as const;
 
 /** Choices offered for the length of the history. */
 export const HISTORY_LIMITS: readonly number[] = [0, 50, 100, 200, 500, 1000];
@@ -310,6 +316,28 @@ export type TasksStatus = "off" | "ok" | "consent" | "unsupported";
 
 export type OctoMode = "idle" | "panel";
 
+/** Copy & paste in a row: off, collecting what is copied, or giving it back one item per Ctrl+V. */
+export type ClipMode = "off" | "collect" | "paste";
+
+/** `preview` characters are shown, longer texts than `chars` are left out, at most `items` texts. */
+export const CLIP_LIMITS = { preview: 80, chars: 100_000, items: 100 } as const;
+
+export interface ClipState {
+  mode: ClipMode;
+  /** The windows get only the start of each text, the whole stays in the main process. */
+  items: { id: number; preview: string; length: number }[];
+  /** Index of the item the next Ctrl+V gives. */
+  next: number;
+  /** Texts left out (too long, or the list was full). */
+  skipped: number;
+  /** Copy & paste works by itself (`Settings.clipAuto`). */
+  auto?: boolean;
+  /** Automatic mode could not take Ctrl+V, another program holds it. */
+  busy?: boolean;
+}
+
+export type ClipAction = { kind: "collect" | "stop" | "paste" | "clear" } | { kind: "remove"; id: number };
+
 export interface AppState {
   settings: Settings;
   account: Account | null;
@@ -330,6 +358,8 @@ export interface AppState {
   tasks: { status: TasksStatus; count: number; /** Changes when the list of tasks changes. */ stamp: string };
   /** Turned on by the XBPM administrator, nothing before signing in. */
   features: Features;
+  /** Copy & paste in a row, missing or null where it is not available (browser, VS Code, other systems). */
+  clipQueue?: ClipState | null;
 }
 
 export interface StartRequest {

@@ -11,6 +11,7 @@ import { LANGS, translate, type TextKey } from "@shared/i18n";
 import {
   BUBBLE_SIZE,
   HISTORY_LIMITS,
+  OCTOPUS_SIZE,
   THEMES,
   TRIGGERS,
   type AppState,
@@ -358,38 +359,65 @@ function Language({ state }: { state: AppState }) {
   );
 }
 
+/** A size in percent with a way back to the normal one. */
+function SizeSlider({
+  lang,
+  id,
+  label,
+  value,
+  range,
+  onChange,
+}: {
+  lang: Lang;
+  id: string;
+  label: string;
+  value: number;
+  range: { min: number; max: number; step: number; normal: number };
+  onChange: (value: number) => void;
+}) {
+  const t = useT(lang);
+  return (
+    <>
+      <label htmlFor={id}>{label}</label>
+      <div className="row">
+        <input
+          id={id}
+          type="range"
+          min={range.min}
+          max={range.max}
+          step={range.step}
+          value={value}
+          aria-valuetext={`${value}%`}
+          onChange={(e) => onChange(Number(e.target.value))}
+        />
+        <span className="muted">{value}%</span>
+        <button
+          type="button"
+          className="link"
+          disabled={value === range.normal}
+          onClick={() => onChange(range.normal)}
+        >
+          {t("settings.bubbleSizeReset")}
+        </button>
+      </div>
+    </>
+  );
+}
+
 /** How big the small octopus next to a selection is, with a preview in its real size. */
 function BubbleSize({ state }: { state: AppState }) {
   const t = useT(state.settings.lang);
   const size = state.settings.bubbleSize;
   return (
     <div className="field">
-      <label htmlFor="bubble-size">{t("settings.bubbleSize")}</label>
-      <div className="row">
-        <input
-          id="bubble-size"
-          type="range"
-          min={BUBBLE_SIZE.min}
-          max={BUBBLE_SIZE.max}
-          step={BUBBLE_SIZE.step}
-          value={size}
-          aria-valuetext={`${size}%`}
-          onChange={(e) =>
-            void bridge().saveSettings({ bubbleSize: Number(e.target.value) })
-          }
-        />
-        <span className="muted">{size}%</span>
-        <button
-          type="button"
-          className="link"
-          disabled={size === BUBBLE_SIZE.normal}
-          onClick={() =>
-            void bridge().saveSettings({ bubbleSize: BUBBLE_SIZE.normal })
-          }
-        >
-          {t("settings.bubbleSizeReset")}
-        </button>
-      </div>
+      <SizeSlider
+        lang={state.settings.lang}
+        id="bubble-size"
+        label={t("settings.bubbleSize")}
+        value={size}
+        range={BUBBLE_SIZE}
+        onChange={(bubbleSize) => void bridge().saveSettings({ bubbleSize })}
+      />
       {/* the same proportions as the window of the small octopus (BUBBLE in main/placement) */}
       <div
         className="bubble-preview"
@@ -497,6 +525,18 @@ function AppOptions({ state }: { state: AppState }) {
             />
             {t("settings.showOctopus")}
           </label>
+          {s.showOctopus && (
+            <div className="field">
+              <SizeSlider
+                lang={s.lang}
+                id="octopus-size"
+                label={t("settings.octopusSize")}
+                value={s.octopusSize}
+                range={OCTOPUS_SIZE}
+                onChange={(octopusSize) => void bridge().saveSettings({ octopusSize })}
+              />
+            </div>
+          )}
         </>
       )}
       <label className="check">

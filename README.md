@@ -44,6 +44,21 @@ After turning them on, sign in to the app again, because they need new consent.
 
 The app talks only to your XBPM server, through the public API `/api/ext/v1`. No telemetry.
 
+### Copy and paste in a row
+
+An add-on of the panel (Windows), it does not need XBPM. Turn **Collect copies** on and copy what you need, one thing
+after another. Then choose **Paste one by one**: every `Ctrl+V` pastes the next item, from the first to the last.
+After the last one `Ctrl+V` is an ordinary paste again. Both can be started and stopped from the tray menu too, and
+the mascot shows how many items wait.
+
+With **Paste one after another automatically** there is nothing to switch on each time: copy, copy, paste, paste
+gives the two copies in order. The first copy after a paste starts a new list. Copying something that is not kept
+(a picture, a file, a password marked as secret) empties the list, so the next `Ctrl+V` pastes exactly that.
+
+Text only, up to 100 items of up to 100 000 characters each (a longer one is left out, not cut). The panel shows the
+first 80 characters. The list lives in memory, never on disk or the network. Content that a password manager marks as
+private is not collected.
+
 ### Remotes (the Pilot add-on)
 
 When the XBPM server has the **Pilot** add-on enabled and you have the remotes permission, the panel gets a Pilot
@@ -69,8 +84,9 @@ default, the list is editable) the mascot ignores the mouse.
 
 First the app asks Windows UI Automation for the selected text of the focused element, which touches neither
 the clipboard nor the keyboard. When the app in front does not tell, the app presses `Ctrl+C` in it only after
-you call the mascot, reads the text and puts your previous clipboard content back (every format). It does not
-watch the clipboard and has **no keyboard hook**. The mouse modes use a low level mouse hook only, in its own
+you call the mascot, reads the text and puts your previous clipboard content back (every format). It watches
+the clipboard only while you collect copies or keep automatic pasting on and has **no keyboard hook** (pasting in a row takes `Ctrl+V` as a
+shortcut while it is on). The mouse modes use a low level mouse hook only, in its own
 thread, and ignore input injected by other programs. Everything goes through `user32.dll` and UI Automation with
 koffi (no PowerShell, no scripts, no extra native modules).
 

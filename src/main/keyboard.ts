@@ -24,6 +24,12 @@ export interface Keyboard {
   copy(): Promise<void>;
   paste(): Promise<void>;
   escape(): Promise<void>;
+  /** Ctrl+V while the person may still hold Ctrl and V (answer to their own Ctrl+V). */
+  pasteHeld(): Promise<void>;
+  /** Number that changes with every write to the clipboard. */
+  clipboardSequence(): number;
+  /** True when the clipboard content is marked to be left alone by clipboard tools (password managers). */
+  clipboardConcealed(): boolean;
 }
 
 export interface User32 {
@@ -40,6 +46,9 @@ export interface User32 {
   threadMenuFlags(thread: number): number;
   /** Full program path of a process, empty when it cannot be read. */
   processPath(pid: number): string;
+  GetClipboardSequenceNumber(): number;
+  /** True when the clipboard carries the named format. */
+  hasClipboardFormat(name: string): boolean;
 }
 
 export const VK = { SHIFT: 0x10, CONTROL: 0x11, MENU: 0x12, ESCAPE: 0x1b, LWIN: 0x5b, RWIN: 0x5c, C: 0x43, V: 0x56 } as const;
@@ -89,6 +98,17 @@ export function createKeyboard(u: User32, opts: { releaseMs?: number; step?: num
       const thread = u.GetWindowThreadProcessId(hwnd, [0]);
       return thread !== 0 && (u.threadMenuFlags(thread) & (GUI_INMENUMODE | GUI_POPUPMENUMODE)) !== 0;
     },
+    pasteHeld: async () => {
+      // lifting a Ctrl the person holds would turn their next V into a plain letter
+      const held = down(VK.CONTROL);
+      if (!held) u.keybd_event(VK.CONTROL, 0, 0, 0);
+      u.keybd_event(VK.V, 0, KEYUP, 0);
+      u.keybd_event(VK.V, 0, 0, 0);
+      u.keybd_event(VK.V, 0, KEYUP, 0);
+      if (!held) u.keybd_event(VK.CONTROL, 0, KEYUP, 0);
+    },
+    clipboardSequence: () => u.GetClipboardSequenceNumber(),
+    clipboardConcealed: () => u.hasClipboardFormat("ExcludeClipboardContentFromMonitorProcessing"),
     copy: () => chord(VK.C),
     paste: () => chord(VK.V),
     escape: async () => {
@@ -129,6 +149,8 @@ export async function loadUser32(): Promise<User32 | null> {
       koffi.inout(koffi.pointer("uint32")),
     ]);
     const CloseHandle = kernel.func("__stdcall", "CloseHandle", "bool", ["void *"]);
+    const RegisterClipboardFormatW = lib.func("__stdcall", "RegisterClipboardFormatW", "uint32", ["str16"]);
+    const IsClipboardFormatAvailable = lib.func("__stdcall", "IsClipboardFormatAvailable", "bool", ["uint32"]);
     const PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
     const infoSize = koffi.sizeof(GUITHREADINFO);
     const empty = { left: 0, top: 0, right: 0, bottom: 0 };
@@ -139,6 +161,8 @@ export async function loadUser32(): Promise<User32 | null> {
       GetAsyncKeyState: lib.func("__stdcall", "GetAsyncKeyState", "short", ["int"]),
       keybd_event: lib.func("__stdcall", "keybd_event", "void", ["uint8_t", "uint8_t", "uint32_t", "uintptr_t"]),
       address: (hwnd) => koffi.address(hwnd),
+      GetClipboardSequenceNumber: lib.func("__stdcall", "GetClipboardSequenceNumber", "uint32", []),
+      hasClipboardFormat: (name) => Boolean(IsClipboardFormatAvailable(RegisterClipboardFormatW(name))),
       GetWindowThreadProcessId: (hwnd, pid) => GetWindowThreadProcessId(hwnd, pid) as number,
       threadMenuFlags: (thread) => {
         const info = {

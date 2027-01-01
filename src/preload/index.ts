@@ -20,6 +20,7 @@ const bridge: XbpmBridge = {
   openRun: (runId) => ipcRenderer.invoke(CH.openRun, runId),
   copy: (text) => ipcRenderer.invoke(CH.copy, text),
   pasteBack: (text) => ipcRenderer.invoke(CH.paste, text),
+  clipQueue: (action) => ipcRenderer.invoke(CH.clipQueue, action),
   openPanel: () => ipcRenderer.send(CH.openPanel),
   tryPanel: () => ipcRenderer.send(CH.tryPanel),
   closePanel: () => ipcRenderer.send(CH.closePanel),

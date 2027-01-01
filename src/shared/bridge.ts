@@ -1,4 +1,4 @@
-import type { Account, AppState, AssetResult, AttachmentRef, Capture, ChannelProcess, Chat, ChatAgent, ChatBrief, ChatEvent, ChatMessage, ChatQuery, HistoryEntry, OpenTask, Page, Pilot, PilotActivity, PilotBrief, PilotPress, Result, RunKnowledge, Settings, StartRequest, TaskClaim, TaskDecision, TaskDetail, TrackedRun } from "./types";
+import type { Account, AppState, ClipAction, AssetResult, AttachmentRef, Capture, ChannelProcess, Chat, ChatAgent, ChatBrief, ChatEvent, ChatMessage, ChatQuery, HistoryEntry, OpenTask, Page, Pilot, PilotActivity, PilotBrief, PilotPress, Result, RunKnowledge, Settings, StartRequest, TaskClaim, TaskDecision, TaskDetail, TrackedRun } from "./types";
 
 /** IPC channel names. Every invoke handler checks that the call comes from one of the app's own pages. */
 export const CH = {
@@ -13,6 +13,7 @@ export const CH = {
   runKnowledge: "run:knowledge",
   copy: "clip:copy",
   paste: "paste:back",
+  clipQueue: "clip:queue",
   openPanel: "panel:open",
   tryPanel: "panel:try",
   closePanel: "panel:close",
@@ -81,7 +82,7 @@ export interface UploadRequest {
   data: Uint8Array;
 }
 
-export type SettingsPatch = Partial<Pick<Settings, "lang" | "langAuto" | "autostart" | "showOctopus" | "trigger" | "bubbleSize" | "excluded" | "paused" | "historyLimit" | "taskNotify" | "theme" | "seasonEffects">>;
+export type SettingsPatch = Partial<Pick<Settings, "lang" | "langAuto" | "autostart" | "showOctopus" | "trigger" | "bubbleSize" | "octopusSize" | "clipAuto" | "excluded" | "paused" | "historyLimit" | "taskNotify" | "theme" | "seasonEffects">>;
 
 /** What the windows can ask the main process for (`window.xbpm`). */
 export interface XbpmBridge {
@@ -98,6 +99,8 @@ export interface XbpmBridge {
   runKnowledge(runId: string): Promise<RunKnowledge | null>;
   copy(text: string): Promise<void>;
   pasteBack(text: string): Promise<boolean>;
+  /** Copy & paste in a row. False when it cannot be done (nothing to paste, Ctrl+V taken by another program). */
+  clipQueue(action: ClipAction): Promise<boolean>;
   openPanel(): void;
   /** Opens the panel from the settings window, without reading any selection (first steps). */
   tryPanel(): void;
