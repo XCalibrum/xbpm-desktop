@@ -8,7 +8,7 @@ import type { Driver } from "./programProcess";
 const WINDOW_MS = 20_000;
 const CHECKS = new Set(["expect", "wait_for"]);
 /** These need a real mouse or keyboard, which belong to the person. */
-const BY_HAND = new Set(["key", "hover", "right_click"]);
+const BY_HAND = new Set(["key", "hover", "right_click", "move_mouse"]);
 const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 export interface ProgramsOptions {

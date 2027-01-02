@@ -69,6 +69,13 @@ describe.skipIf(!CHROME.some((x) => existsSync(x)))("test browser (real Chrome, 
     expect(checked.page!.title).toBe("Zgłoszenia");
   }, 40_000);
 
+  it("moves the mouse of the page along a shape, over an element or over the middle", async () => {
+    await run(step("open", "", "", { n: 1, url: `http://${host}/` }));
+    expect(await run(step("move_mouse", "Zapisz", "circle"))).toMatchObject({ result: "ok" });
+    for (const shape of ["star", "left_right", "up_down", "zigzag"]) expect(await run(step("move_mouse", "", shape))).toMatchObject({ result: "ok" });
+    expect(await run(step("move_mouse", "", "spirala"))).toMatchObject({ result: "blocked", note: expect.stringContaining("control.note.shape") });
+  }, 40_000);
+
   it("shows AI the screen: what can be used, what can be chosen, and no password", async () => {
     const seen = await run(step("look", "", "", { n: 1, url: `http://${host}/` }));
     expect(seen.result).toBeUndefined();

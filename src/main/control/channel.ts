@@ -101,7 +101,8 @@ export class ControlChannel {
 
   /** The next step. XBPM holds the answer for a while when there is no work. */
   next(): Promise<{ status: MachineStatus; command?: StepCommand | null }> {
-    return this.send("next", {}, true);
+    // without this Tester does not hand over steps an older application would do wrong
+    return this.send("next", { can: ["move_mouse"] }, true);
   }
 
   async alive(c: StepCommand): Promise<boolean> {

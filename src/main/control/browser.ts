@@ -2,6 +2,7 @@ import { hostAllowed } from "@shared/control";
 import type { TextKey } from "@shared/i18n";
 import type { BrowserContext, ElementHandle, Frame, Page } from "playwright-core";
 import type { StepCommand } from "./channel";
+import { isShape, trail } from "./mouse";
 import { COLLECT, PAGE_TEXT, keyName, sameName, type ElementInfo } from "./page";
 
 /** What goes back to XBPM for one step. A check carries the page, XBPM decides whether it shows what it should. */
@@ -250,6 +251,7 @@ export class TestBrowser {
       else await page.keyboard.press(key);
       return;
     }
+    if (action === "move_mouse") return this.move(page, value, target ? (await find(c)).handle : null);
     const { handle, info } = await find(c);
     const wait = { timeout: ACT_MS };
     if (action === "type") {
@@ -266,6 +268,27 @@ export class TestBrowser {
     else if (action === "double_click") await handle.dblclick(wait);
     else if (action === "right_click") await handle.click({ ...wait, button: "right" });
     else await handle.click(wait);
+  }
+
+  /** Takes the mouse along a shape, over the element or over the middle of the page. */
+  private async move(page: Page, value: string, handle: ElementHandle | null): Promise<void> {
+    if (!isShape(value)) throw new Blocked("control.note.shape", { value: value.slice(0, 40) });
+    let area = null;
+    if (handle) {
+      await handle.scrollIntoViewIfNeeded({ timeout: ACT_MS });
+      area = await handle.boundingBox();
+    }
+    if (!area) {
+      const size = page.viewportSize() ?? (await page.evaluate<{ width: number; height: number }>("({ width: innerWidth, height: innerHeight })"));
+      area = { x: size.width * 0.2, y: size.height * 0.2, width: size.width * 0.6, height: size.height * 0.6 };
+    }
+    const [first, ...rest] = trail(value, area);
+    await page.mouse.move(first!.x, first!.y);
+    for (const point of rest) {
+      // in steps and not at once, so the page sees the way and not only its ends
+      await page.mouse.move(point.x, point.y, { steps: 8 });
+      await pause(30);
+    }
   }
 
   private async goTo(page: Page, url: string): Promise<void> {
