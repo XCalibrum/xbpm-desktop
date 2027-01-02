@@ -1,3 +1,4 @@
+import { hostname } from "node:os";
 import { readFile, stat } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -22,6 +23,7 @@ import {
 } from "electron";
 import { label } from "@shared/accelerator";
 import { isExcluded } from "@shared/apps";
+import { cleanHosts, type ControlRun } from "@shared/control";
 import { CH, type PickedFile, type SettingsPatch, type UploadRequest } from "@shared/bridge";
 import { isLang, matchLang, systemLang, translate, type TextKey } from "@shared/i18n";
 import {
@@ -67,13 +69,16 @@ import { AppError, toBridge } from "./errors";
 import { GestureReader, bubbleGone, type Gesture, type MouseEvt } from "./gesture";
 import { createKeyboard, loadUser32, type Keyboard, type WindowHandle } from "./keyboard";
 import { MouseHook } from "./mouse";
-import { discover, login } from "./oauth";
+import { TestBrowser } from "./control/browser";
+import { ControlChannel } from "./control/channel";
+import { Control, statusOf } from "./control/control";
+import { CONTROL_SCOPE, discover, login } from "./oauth";
 import { PANEL_MIN, bubbleSize, clampPoint, defaultIdle, idleSize, resizeAround, panelFromOctopus, panelNearCursor, type Point, type Rect } from "./placement";
 import { RunTracker } from "./runs";
 import { TaskWatcher, type TaskSource } from "./tasks";
 import { TaskStream } from "./taskstream";
 import { captureSelection } from "./selection";
-import { isOwnPage, isRunLink, normalizeServer, serverCandidates } from "./server";
+import { isLocalHost, isOwnPage, isRunLink, normalizeServer, serverCandidates } from "./server";
 import { SettingsStore, SystemVault, defaults } from "./store";
 import { Uia, type Selection } from "./uia";
 import { History } from "./history";
@@ -172,6 +177,11 @@ export class DesktopApp {
   private mouseUnavailable = false;
   private bubbleWin: BrowserWindow | null = null;
   private bubble: BubbleState | null = null;
+  private readonly controlVault: SystemVault;
+  private readonly testBrowser: TestBrowser;
+  private readonly control: Control;
+  /** The mascot is forced on the screen because a test is running. */
+  private controlSign = false;
   private readonly updates = new Updates(() => this.broadcast());
 
   constructor(
@@ -182,6 +192,23 @@ export class DesktopApp {
     this.store = new SettingsStore(join(data, "settings.json"), defaults(systemLang(app.getLocale())));
     nativeTheme.themeSource = this.store.get().theme;
     this.vault = new SystemVault(join(data, "session.bin"), safeStorage);
+    this.controlVault = new SystemVault(join(data, "control.bin"), safeStorage);
+    this.testBrowser = new TestBrowser(join(data, "test-browser"), {
+      changed: () => this.broadcast(),
+      // only for trials of a dev build
+      headless: !app.isPackaged && process.env.XBPM_TEST_BROWSER_HEADLESS === "1",
+    });
+    this.control = new Control(
+      async () => new ControlChannel(await this.ensureClient(), this.controlVault, this.store.get().server),
+      this.testBrowser,
+      hostname(),
+      {
+        changed: () => this.controlChanged(),
+        started: (run) => this.controlStarted(run),
+        say: (key, params) => this.t(key, params),
+        hosts: () => this.store.get().controlHosts,
+      },
+    );
     this.history = new History(join(data, "history.json"), () => this.store.get().historyLimit);
     this.tracker = new RunTracker(() => this.client, {
       changed: () => this.broadcast(),
@@ -236,6 +263,7 @@ export class DesktopApp {
     else {
       void this.refreshAccount();
       this.watchTasks();
+      if (this.store.get().control) this.control.resume();
     }
     // after sleep the computer missed the polls: ask right away
     powerMonitor.on("resume", () => this.tasks.pollNow());
@@ -244,6 +272,7 @@ export class DesktopApp {
 
   shutdown(): void {
     this.quitting = true;
+    void this.control.stop();
     this.tracker.dispose();
     this.tasks.dispose();
     this.stream.stop();
@@ -333,6 +362,8 @@ export class DesktopApp {
   }
 
   openSettings(): void {
+    // the administrator may have turned something on since (a tab can depend on it)
+    if (this.client) void this.refreshFeatures(this.client, true).catch(() => {});
     if (this.settingsWin && !this.settingsWin.isDestroyed()) {
       this.settingsWin.show();
       this.settingsWin.focus();
@@ -782,10 +813,15 @@ export class DesktopApp {
     const tip = [this.t("app.name")];
     if (unseen) tip.push(this.t("octo.unseen", { count: unseen }));
     if (waiting.length) tip.push(this.t("tray.tasks", { count: waiting.length }));
+    const testing = this.control.state().run;
+    if (testing) tip.push(this.t("control.running", { test: testing.test, name: testing.startedBy }));
     this.tray.setToolTip(tip.join("\n"));
     this.tray.setContextMenu(
       Menu.buildFromTemplate([
         { label: this.t("tray.open"), click: () => this.showPanel(null, "octopus") },
+        ...(this.control.state().run
+          ? [{ label: this.t("control.stopTest", { test: this.control.state().run!.test }), click: () => void this.tryControl(() => this.control.stopRun()) }]
+          : []),
         ...(waiting.length
           ? [{ label: this.t("tray.tasks", { count: waiting.length }), click: () => this.openTasks() }]
           : []),
@@ -873,6 +909,7 @@ export class DesktopApp {
     }
     if (patch.showOctopus !== undefined) {
       if (next.showOctopus) this.octo.showInactive();
+      else if (this.controlSign) this.octo.showInactive();
       else if (this.mode === "idle") this.octo.hide();
     }
     if (next.octopusSize !== before.octopusSize) this.resizeOcto(before.octopusSize);
@@ -950,6 +987,7 @@ export class DesktopApp {
         openExternal: (url) => shell.openExternal(url),
         lang: this.store.get().lang,
         signal: signing.signal,
+        scopes: this.store.get().control ? [CONTROL_SCOPE] : [],
       });
       this.store.update({ server });
       this.client = new XbpmClient(meta, this.vault);
@@ -960,6 +998,7 @@ export class DesktopApp {
       this.followAccountLang();
       this.processes = [];
       this.watchTasks();
+      if (this.store.get().control) this.control.resume();
       this.settingsWin?.show();
       this.settingsWin?.focus();
       return ok(this.account);
@@ -984,6 +1023,8 @@ export class DesktopApp {
   }
 
   private async signOut(): Promise<void> {
+    // while the tokens still work, so XBPM hears that the test was ended
+    await this.control.stop();
     const client = this.client;
     this.client = null;
     this.clientFor = "";
@@ -996,6 +1037,67 @@ export class DesktopApp {
     if (client) await client.signOut();
     else this.vault.save(null);
     this.broadcast();
+  }
+
+  // --- control: tests run on this computer --------------------------------------------------------------
+
+  private async turnControl(on: boolean): Promise<Result<null>> {
+    this.store.update({ control: on });
+    if (!on) {
+      await this.control.stop();
+      this.broadcast();
+      return ok(null);
+    }
+    try {
+      await this.control.start();
+      return ok(null);
+    } catch (err) {
+      // the usual sign in does not ask for this consent: now the person wants it
+      const again = statusOf(err) === "consent" ? await this.signIn(this.store.get().server) : fail(err);
+      if (again.ok) return ok(null);
+      this.store.update({ control: false });
+      await this.control.stop();
+      this.broadcast();
+      return again;
+    }
+  }
+
+  private async tryControl(job: () => Promise<void>): Promise<Result<null>> {
+    try {
+      await job();
+      return ok(null);
+    } catch (err) {
+      return fail(err);
+    } finally {
+      this.broadcast();
+    }
+  }
+
+  private controlStarted(run: ControlRun): void {
+    if (Notification.isSupported())
+      this.toast(this.t("control.toast", { test: run.test }), this.t("control.toastBody", { name: run.startedBy }), () => this.openSettings());
+  }
+
+  /** While a test runs the mascot is on the screen, on top of everything, and never on a picture of the screen. */
+  private controlChanged(): void {
+    const sign = this.control.state().run !== null;
+    if (sign !== this.controlSign && !this.octo.isDestroyed()) {
+      this.controlSign = sign;
+      this.octo.setContentProtection(sign);
+      this.octo.setAlwaysOnTop(true, sign ? "screen-saver" : "floating");
+      if (sign) this.octo.showInactive();
+      else if (!this.store.get().showOctopus && this.mode === "idle") this.octo.hide();
+    }
+    this.broadcast();
+  }
+
+  private openTestBrowser(): Promise<void> {
+    const host = this.store.get().controlHosts.find((h) => !h.startsWith("*")) ?? "";
+    const local = isLocalHost(host.replace(/:\d+$/, ""));
+    return this.testBrowser.show(host && `${local ? "http" : "https"}://${host}`).catch((err: unknown) => {
+      const key = (err as { key?: TextKey }).key;
+      throw key ? new AppError("server.message", { message: this.t(key) }) : err;
+    });
   }
 
   // --- runs ---------------------------------------------------------------------------------------------
@@ -1397,6 +1499,7 @@ export class DesktopApp {
       tasks: { status: this.tasks.status, count: this.tasks.list().length, stamp: this.tasks.list().map((t) => t.id).join(",") },
       features: this.features(),
       clipQueue: this.clipQueue?.state() ?? null,
+      control: { ...this.control.state(), enabled: this.store.get().control, hosts: this.store.get().controlHosts },
     };
   }
 
@@ -1532,6 +1635,21 @@ export class DesktopApp {
       }),
     );
     handle(CH.chatDelete, (id: string) => this.deleteChat(str(id, 36)));
+    handle(CH.controlTurn, (on: unknown) => this.turnControl(on === true));
+    handle(CH.controlStop, () => this.tryControl(() => this.control.stopRun()));
+    handle(CH.controlBrowser, () => this.tryControl(() => this.openTestBrowser()));
+    handle(CH.controlReset, () =>
+      this.tryControl(async () => {
+        await this.control.stop();
+        this.controlVault.save(null);
+        this.control.resume();
+      }),
+    );
+    handle(CH.controlHosts, (hosts: unknown) => {
+      this.store.update({ controlHosts: cleanHosts(hosts) });
+      this.control.forgetRejected();
+      this.broadcast();
+    });
     handle(CH.history, () => this.history.list());
     handle(CH.historyRemove, (id: string) => this.history.remove(str(id, 64)));
     handle(CH.historyClear, () => this.history.clear());

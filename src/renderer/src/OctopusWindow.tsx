@@ -58,8 +58,9 @@ function IdleOctopus({ state }: { state: AppState }) {
     else bridge().openPanel();
   };
 
-  const name = [t("octo.label"), unseen ? t("octo.unseen", { count: unseen }) : "", clipText].filter(Boolean).join(" ");
-  return (
+  const testing = state.control?.run ?? null;
+  const name = [testing ? t("control.running", { test: testing.test, name: testing.startedBy }) : t("octo.label"), unseen ? t("octo.unseen", { count: unseen }) : "", clipText].filter(Boolean).join(" ");
+  const mascot = (
     <button
       type="button"
       className="idle"
@@ -73,7 +74,8 @@ function IdleOctopus({ state }: { state: AppState }) {
         if (e.key === "Enter" || e.key === " ") bridge().openPanel();
       }}
     >
-      <NeuroOctopus mood={moodOf(state)} electrify />
+      <NeuroOctopus mood={testing ? "busy" : moodOf(state)} electrify />
+      {testing && <CrystalBall />}
       {unseen > 0 && (
         <span className="badge" data-testid="badge">
           {unseen}
@@ -86,6 +88,33 @@ function IdleOctopus({ state }: { state: AppState }) {
         </span>
       )}
     </button>
+  );
+  if (!testing) return mascot;
+  return (
+    <div className="testing">
+      {mascot}
+      <button type="button" className="icon stop-test" aria-label={t("control.stopTest", { test: testing.test })} title={t("control.stopTest", { test: testing.test })} onClick={() => void bridge().control?.stop()}>
+        <svg viewBox="0 0 24 24" aria-hidden>
+          <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />
+        </svg>
+      </button>
+    </div>
+  );
+}
+
+/** The sign that XBPM is running a test here: the mascot looks into a crystal ball with an eye in it. */
+function CrystalBall() {
+  return (
+    <svg className="crystal" viewBox="0 0 48 52" aria-hidden data-testid="crystal">
+      <path d="M12 44h24l4 6H8z" fill="#0b3954" stroke="#36c5b8" strokeWidth="1.5" />
+      <circle cx="24" cy="24" r="21" fill="#0b2f4a" fillOpacity="0.88" stroke="#7fd8ff" strokeWidth="2" />
+      <path d="M8 24c6-9 26-9 32 0-6 9-26 9-32 0Z" fill="#e8f4fb" />
+      <g className="eye">
+        <circle cx="24" cy="24" r="6.5" fill="#36c5b8" />
+        <circle cx="24" cy="24" r="3" fill="#04192a" />
+      </g>
+      <path d="M12 13c3-4 7-6 11-6" fill="none" stroke="#fff" strokeOpacity="0.7" strokeWidth="2" strokeLinecap="round" />
+    </svg>
   );
 }
 

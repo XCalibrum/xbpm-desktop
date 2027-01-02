@@ -67,6 +67,20 @@ happening (process steps, the agent answer or the tool result). Remotes are buil
 starts a process or an agent works here only when it is available in the desktop app. Signed in before this? The app
 asks you to sign in again once.
 
+### Control (the Tester add-on)
+
+Off by default. When XBPM has the **Tester** add-on and you may run tests, Settings get a **Control** tab. Turn it on and
+this computer goes through accepted test paths of web pages. The app asks for a separate consent, the administrator
+compares the fingerprint and approves the computer, and only then it gets work.
+
+- Tests run in a separate window of Chrome or Edge (Playwright, no browser download) with its own profile. Your mouse,
+  keyboard and usual browser are not used. Sign in to the tested application there yourself, tests never type passwords.
+- Only hosts from your list of allowed addresses open as pages. The list is empty at first.
+- Every call is signed (Ed25519), every answer is checked with the remembered key of XBPM. The private key is encrypted by
+  the system, like the session.
+- While a test runs the mascot is on the screen with a crystal ball and a stop button, also when it is hidden in Settings.
+- The visible text of the tested page, the state of its fields and screenshots go to XBPM and the AI configured there.
+
 ### Ways to call it
 
 Chosen in Settings. The keyboard shortcut works in every mode.
@@ -254,6 +268,12 @@ jest zakładka Agenci. Szukasz agenta (lista szukana w XBPM) i klikasz go, a roz
 Odpowiedź pojawia się na żywo (sformatowana jak zadanie), możesz ją przerwać, zacząć nową rozmowę albo wrócić do
 wcześniejszej z historii (szukanie, tylko z gwiazdką) i ją kontynuować. To te same rozmowy co w XBPM. Widać tylko
 agentów z włączonym „Dostępny w aplikacji desktop”, do których masz dostęp.
+
+**Kontrola** (dodatek Tester, domyślnie wyłączona): w Ustawieniach, zakładka Kontrola, pozwalasz temu komputerowi
+przechodzić zatwierdzone ścieżki testów stron www. Testy działają w osobnym oknie Chrome albo Edge z własnym profilem, bez
+Twojej myszy i klawiatury, i otwierają tylko strony z Twojej listy. Do testowanej aplikacji logujesz się tam sam, haseł
+testy nie wpisują. Administrator porównuje odcisk i dopuszcza komputer w XBPM. W trakcie testu maskotka z kulą i
+przyciskiem zatrzymania jest zawsze widoczna. Tekst i zrzuty testowanych stron trafiają do XBPM i skonfigurowanego w nim AI.
 
 Sposób wywołania wybierasz w Ustawieniach (skrót działa zawsze): „Po zaznaczeniu” (mała maskotka przy
 kursorze po zaznaczeniu myszą, domyślnie), „Ctrl + prawy przycisk” albo „Tylko skrót klawiszowy”. Reagowanie na

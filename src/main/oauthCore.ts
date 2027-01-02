@@ -12,6 +12,8 @@ export const SCOPES = "processes.read runs.start runs.read";
 export const TASKS_SCOPE = "tasks.read";
 /** Approving and rejecting tasks, attaching files to a prompt: asked for together with `tasks.read`, when XBPM knows them. */
 export const EXTRA_SCOPES = ["tasks.decide", "files.write", "agents.chat", "pilots.use"] as const;
+/** Running tests on this computer: asked for only when the person turns Control on. */
+export const CONTROL_SCOPE = "tester.control";
 export const LOGIN_TIMEOUT_MS = 5 * 60_000;
 const TOKEN_PATH = "/api/ext/oauth/token";
 
@@ -71,9 +73,9 @@ export async function discover(server: string, fetchFn: FetchFn = fetch): Promis
 }
 
 /** Scopes the app asks for: tasks too when this XBPM knows them. */
-export function scopesFor(meta: Metadata): string {
+export function scopesFor(meta: Metadata, more: readonly string[] = []): string {
   const known = meta.scopes_supported ?? [];
-  const wanted = [TASKS_SCOPE, ...EXTRA_SCOPES].filter((s) => known.includes(s));
+  const wanted = [TASKS_SCOPE, ...EXTRA_SCOPES, ...more].filter((s) => known.includes(s));
   return [SCOPES, ...wanted].join(" ");
 }
 
@@ -132,13 +134,13 @@ export async function revoke(meta: Metadata, refreshToken: string, fetchFn: Fetc
 }
 
 /** The authorization URL the browser opens. */
-export function authorizeUrl(meta: Metadata, redirectUri: string, state: string, challenge: string, clientId: string = CLIENT_ID): string {
+export function authorizeUrl(meta: Metadata, redirectUri: string, state: string, challenge: string, clientId: string = CLIENT_ID, more: readonly string[] = []): string {
   const url = new URL(meta.authorization_endpoint);
   url.search = new URLSearchParams({
     response_type: "code",
     client_id: clientId,
     redirect_uri: redirectUri,
-    scope: scopesFor(meta),
+    scope: scopesFor(meta, more),
     state,
     code_challenge: challenge,
     code_challenge_method: "S256",

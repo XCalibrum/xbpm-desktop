@@ -21,6 +21,8 @@ export interface LoginOptions {
   signal?: AbortSignal;
   /** OAuth client of this build (the VS Code extension has its own). */
   clientId?: string;
+  /** Scopes beyond the usual ones, asked for when a person turns something on. */
+  scopes?: readonly string[];
 }
 
 function page(lang: Lang, ok: boolean): string {
@@ -81,7 +83,7 @@ export async function login(meta: Metadata, opts: LoginOptions): Promise<Tokens>
   });
 
   try {
-    await opts.openExternal(authorizeUrl(meta, redirectUri, state, challengeFor(verifier), clientId));
+    await opts.openExternal(authorizeUrl(meta, redirectUri, state, challengeFor(verifier), clientId, opts.scopes));
     const answer = await Promise.race([answered, timeout, aborted]);
     if ("error" in answer) throw new AppError(answer.error === "access_denied" ? "denied" : "http", { status: answer.error });
     return await tokenCall(

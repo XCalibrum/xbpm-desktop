@@ -5,3 +5,5 @@ This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 
 The octopus artwork (src/renderer/src/Octopus.tsx and the icons in resources/) comes from XBPM. Calibrum, the
 owner of its rights, releases it under the Apache License, Version 2.0 as part of this project.
+
+Tests of web pages use playwright-core (Copyright Microsoft Corporation, Apache License, Version 2.0).

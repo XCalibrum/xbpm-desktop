@@ -21,6 +21,7 @@ import {
 import { SeasonLayer } from "./Season";
 import { NeuroOctopus } from "./NeuroOctopus";
 import { bridge, errorText, isDesktop, isVsCode, isWeb, useT } from "./bridge";
+import { ControlSettings } from "./ControlSettings";
 import { WebExtras } from "./WebExtras";
 import { extras } from "./extras";
 
@@ -721,6 +722,7 @@ function HistorySettings({ state }: { state: AppState }) {
 type Tab = string;
 
 const ICONS: Record<string, string> = {
+  control: "M12 3a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm-5 8c2-3 8-3 10 0-2 3-8 3-10 0Zm0 10h10",
   account: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0",
   calling: "M5 4l14 7-6 2-2 6L5 4Z",
   app: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7-3l2-1-1-3-2 .3-1.3-1.6.3-2-3-1-1 1.8h-2L9.9 2.7l-3 1 .3 2L5.9 7.3 3.9 7l-1 3 2 1v2l-2 1 1 3 2-.3 1.3 1.6-.3 2 3 1 1-1.8h2l1 1.8 3-1-.3-2 1.3-1.6 2 .3 1-3-2-1v-2Z",
@@ -737,6 +739,7 @@ export function SettingsWindow({ state }: { state: AppState }) {
     ["account", t("settings.account")],
     ["calling", t("settings.calling")],
     ["app", t("settings.app")],
+    ...(bridge().control && (state.features.tester || state.control?.enabled) ? [["control", t("control.title")] as [Tab, string]] : []),
     ["update", t("settings.updates")],
   ];
   // calling (shortcut, selection) and updates belong to the desktop app
@@ -824,6 +827,7 @@ export function SettingsWindow({ state }: { state: AppState }) {
             <HistorySettings state={state} />
           </>
         )}
+        {tab === "control" && state.control && <ControlSettings state={state} control={state.control} />}
         {tab === "update" && <UpdateOptions state={state} />}
         {Extra && <Extra />}
       </main>

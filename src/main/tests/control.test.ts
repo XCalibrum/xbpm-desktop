@@ -1,0 +1,218 @@
+import { createPrivateKey, createPublicKey, generateKeyPairSync, sign as signRaw, verify as verifyRaw } from "node:crypto";
+import { describe, expect, it, vi } from "vitest";
+import { cleanHost, cleanHosts, hostAllowed } from "@shared/control";
+import type { ControlStatus } from "@shared/control";
+import { defaults, sanitize } from "@shared/settings";
+import { ControlChannel, type StepCommand } from "../control/channel";
+import { Control, type ControlEvents } from "../control/control";
+import { TO_MACHINE, TO_SERVER, fingerprint } from "../control/keys";
+import { keyName, nameIn, sameName, type ElementInfo } from "../control/page";
+import { AppError } from "../errors";
+
+describe("allowed addresses", () => {
+  it("takes a host out of what the person types", () => {
+    expect(cleanHost(" https://App.Example.com/login?x=1 ")).toBe("app.example.com");
+    expect(cleanHost("localhost:5180")).toBe("localhost:5180");
+    expect(cleanHost("*.example.com")).toBe("*.example.com");
+    for (const bad of ["", "*", "*.com", "a b", "user@host.com", "host:99999", "https://"]) expect(cleanHost(bad)).toBeNull();
+    expect(cleanHosts(["a.pl", "a.pl", 3, "*"])).toEqual(["a.pl"]);
+  });
+
+  it("compares the whole host, not a part of it", () => {
+    const list = ["app.example.com", "localhost:5180", "*.test.pl"];
+    for (const ok of ["https://app.example.com/x", "http://app.example.com:8080", "http://localhost:5180/a", "https://a.b.test.pl"]) expect(hostAllowed(ok, list)).toBe(true);
+    for (const no of [
+      "https://app.example.com.evil.com",
+      "https://evil.com/app.example.com",
+      "https://app.example.com@evil.com",
+      "http://localhost:8100",
+      "https://test.pl",
+      "https://eviltest.pl",
+      "file:///c:/x",
+      "javascript:alert(1)",
+      "nic",
+    ])
+      expect(hostAllowed(no, list), no).toBe(false);
+    expect(hostAllowed("http://[::1]:81/", ["[::1]:81"])).toBe(true);
+  });
+
+  it("is off with an empty list until the person changes it", () => {
+    expect(defaults("pl")).toMatchObject({ control: false, controlHosts: [] });
+    expect(sanitize({ control: "yes", controlHosts: ["a.pl", "x y"] }, defaults("pl"))).toMatchObject({ control: false, controlHosts: ["a.pl"] });
+  });
+});
+
+describe("names of places", () => {
+  const el = (role: string, name: string): ElementInfo => ({ role, name, near: "", state: "" });
+  it("finds the only element with that name", () => {
+    expect(nameIn("przycisk „Zapisz zmiany”")).toBe("Zapisz zmiany");
+    expect(nameIn("pole Tytuł")).toBe("Tytuł");
+    expect(nameIn("Polecenie")).toBe("Polecenie");
+    expect(nameIn("Linkedin")).toBe("Linkedin");
+    const page = [el("button", "Zapisz"), el("button", "Zapisz jako"), el("text field", "Tytuł *"), el("button", "Tytuł")];
+    expect(sameName(page, "Zapisz", "click")).toEqual([0]);
+    expect(sameName(page, "pole Tytuł", "type")).toEqual([2]);
+    expect(sameName(page, "Usuń", "click")).toEqual([]);
+  });
+  it("writes keys the way the browser does", () => {
+    expect(keyName("Ctrl + S")).toBe("Control+s");
+    expect(keyName("enter")).toBe("Enter");
+    expect(keyName("f5")).toBe("F5");
+  });
+});
+
+/** The server side of the channel, as in the add-on. */
+function fakeXbpm() {
+  const make = () => generateKeyPairSync("ed25519").privateKey.export({ format: "jwk" });
+  let key = make();
+  const calls: { op?: string; number?: number }[] = [];
+  let tamper = (x: string) => x;
+  const seal = (nonce: string, body: object) => {
+    const payload = JSON.stringify({ nonce, body });
+    return { payload: tamper(payload), signature: signRaw(null, Buffer.from(TO_MACHINE + payload), createPrivateKey({ key, format: "jwk" })).toString("base64url") };
+  };
+  const request = async (_method: string, path: string, body?: unknown) => {
+    const sent = (body ?? Object.fromEntries(new URL(path, "http://x").searchParams)) as { payload: string; signature: string };
+    const data = JSON.parse(sent.payload) as { public_key?: string; nonce: string; op?: string; number?: number };
+    if (data.public_key) machine = data.public_key;
+    expect(verifyRaw(null, Buffer.from(TO_SERVER + sent.payload), createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: machine }, format: "jwk" }), Buffer.from(sent.signature, "base64url"))).toBe(true);
+    calls.push(data);
+    return seal(data.nonce, data.public_key ? { machine_id: "m1", status: "pending", server_key: key.x, number: 41 } : { status: "approved", command: null });
+  };
+  let machine = "";
+  return { request: request as never, calls, newKey: () => (key = make()), tamper: (fn: (x: string) => string) => (tamper = fn) };
+}
+
+const vault = () => {
+  let value: string | null = null;
+  return { load: () => value, save: (x: string | null) => void (value = x) };
+};
+
+describe("channel", () => {
+  it("signs calls, counts them and remembers its keys and the key of XBPM", async () => {
+    const xbpm = fakeXbpm();
+    const store = vault();
+    const channel = new ControlChannel(xbpm, store, "https://x");
+    expect(await channel.register("PC")).toBe("pending");
+    expect((await channel.next()).status).toBe("approved");
+    await channel.hello();
+    expect(xbpm.calls.map((c) => c.number)).toEqual([undefined, 42, 43]);
+    const saved = JSON.parse(store.load()!) as { keys: { public: string } };
+    expect(channel.fingerprint).toBe(fingerprint(saved.keys.public));
+    expect(channel.fingerprint).toMatch(/^([0-9A-F]{4} ){5}[0-9A-F]{4}$/);
+    expect(new ControlChannel(xbpm, store, "https://x").fingerprint).toBe(channel.fingerprint);
+    // another XBPM cannot connect this computer with the first one
+    expect(new ControlChannel(xbpm, store, "https://y").fingerprint).not.toBe(channel.fingerprint);
+  });
+
+  it("refuses an answer with another key or changed on the way", async () => {
+    const xbpm = fakeXbpm();
+    const store = vault();
+    const channel = new ControlChannel(xbpm, store, "https://x");
+    await channel.register("PC");
+    xbpm.tamper((x) => x.replace("approved", "approvee"));
+    await expect(channel.next()).rejects.toMatchObject({ code: "control.changed" });
+    xbpm.tamper((x) => x);
+    xbpm.newKey();
+    await expect(channel.next()).rejects.toMatchObject({ code: "control.changed" });
+    await expect(new ControlChannel(xbpm, store, "https://x").register("PC")).rejects.toMatchObject({ code: "control.changed" });
+  });
+});
+
+const COMMAND: StepCommand = {
+  run_id: "r1",
+  token: "t1",
+  test: "Formularz",
+  started_by: "Ola",
+  point: { id: "p", title: "Zapis", n: 1, of: 1 },
+  step: { action: "click", target: "Zapisz", value: "", expected: "", url: "", n: 2, of: 3 },
+};
+
+function setup(over: { register?: () => Promise<never>; outcome?: () => Promise<object>; alive?: () => Promise<boolean>; report?: () => Promise<object> } = {}) {
+  const waiting = () => new Promise<never>(() => {});
+  const channel = {
+    fingerprint: "AAAA",
+    register: vi.fn(over.register ?? (async () => "approved" as const)),
+    hello: vi.fn(async () => ({ status: "approved" as const })),
+    next: vi.fn().mockResolvedValueOnce({ status: "approved", command: COMMAND }).mockImplementation(waiting),
+    alive: vi.fn(over.alive ?? (async () => true)),
+    find: vi.fn(),
+    report: vi.fn(over.report ?? (async () => ({ go: true }))),
+    stop: vi.fn(async () => {}),
+  };
+  const browser = { run: vi.fn(over.outcome ?? (async () => ({ result: "ok" }))), drop: vi.fn(async () => {}), release: vi.fn(), close: vi.fn(async () => {}) };
+  const seen: ControlStatus[] = [];
+  const started = vi.fn();
+  const events: ControlEvents = { changed: () => seen.push(control.state().status), started, say: (k) => k, hosts: () => ["a.pl"] };
+  const control: Control = new Control(async () => channel as never, browser as never, "PC", events);
+  return { control, channel, browser, seen, started };
+}
+
+describe("control", () => {
+  it("does a step, tells who started it and reports the result", async () => {
+    const { control, channel, browser, started, seen } = setup();
+    expect(control.on).toBe(false);
+    await control.start();
+    await vi.waitFor(() => expect(channel.report).toHaveBeenCalled());
+    expect(browser.run.mock.calls[0]!.slice(0, 2)).toEqual([COMMAND, ["a.pl"]]);
+    expect(channel.report).toHaveBeenCalledWith(COMMAND, { result: "ok", attempt: 1 });
+    expect(started).toHaveBeenCalledWith(expect.objectContaining({ test: "Formularz", startedBy: "Ola" }));
+    expect(seen).toContain("running");
+    await control.stop();
+    expect(control.state()).toMatchObject({ status: "off", run: null });
+    expect(channel.stop).toHaveBeenCalled();
+    expect(browser.close).toHaveBeenCalled();
+  });
+
+  it("takes the sign off the screen as soon as the last step is done", async () => {
+    const { control, browser, started } = setup({ report: async () => ({ go: true, finished: true }) });
+    await control.start();
+    await vi.waitFor(() => expect(started).toHaveBeenCalled());
+    await vi.waitFor(() => expect(control.state()).toMatchObject({ status: "ready", run: null }));
+    expect(browser.release).toHaveBeenCalled();
+    await control.stop();
+  });
+
+  it("looks again when XBPM asks for it", async () => {
+    vi.useFakeTimers();
+    const report = vi.fn().mockResolvedValueOnce({ go: true, again: true }).mockResolvedValue({ go: true });
+    const { control, channel } = setup({ report: report as never });
+    await control.start();
+    await vi.advanceTimersByTimeAsync(1_600);
+    vi.useRealTimers();
+    expect(channel.report.mock.calls.map((c) => (c as unknown as [unknown, { attempt: number }])[1].attempt)).toEqual([1, 2]);
+    await control.stop();
+  });
+
+  it("drops the page at once when the test is stopped here or in XBPM", async () => {
+    vi.useFakeTimers();
+    for (const where of ["here", "xbpm"]) {
+      const { control, channel, browser } = setup({ outcome: () => new Promise(() => {}), alive: async () => where !== "xbpm" });
+      await control.start();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(browser.drop).not.toHaveBeenCalled();
+      if (where === "here") await control.stopRun();
+      await vi.advanceTimersByTimeAsync(1_500);
+      expect(browser.drop).toHaveBeenCalled();
+      expect(channel.report).not.toHaveBeenCalled();
+      expect(control.on).toBe(true);
+      expect(control.state()).toMatchObject({ status: "ready", run: null });
+      await control.stop();
+    }
+    vi.useRealTimers();
+  });
+
+  it("says what the person has to do", async () => {
+    for (const [code, params, status] of [
+      ["scope", {}, "consent"],
+      ["control.changed", {}, "changed"],
+      ["server.message", { code: "not_found", message: "x" }, "missing"],
+      ["network", {}, "offline"],
+    ] as const) {
+      const { control } = setup({ register: () => Promise.reject(new AppError(code, params)) });
+      control.resume();
+      await vi.waitFor(() => expect(control.state().status).toBe(status));
+      await control.stop();
+    }
+  });
+});

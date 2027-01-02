@@ -1,3 +1,4 @@
+import type { ControlState } from "./control";
 /** Types shared by the main process, the preload bridge and the windows. */
 
 /** Languages of the app. To add one: put its code in `LANGS` (shared/i18n.ts) and add its text table. */
@@ -48,6 +49,10 @@ export interface Settings {
   theme: Theme;
   /** Seasonal extras of the XBPM system (snow, a hat on the octopus). */
   seasonEffects: boolean;
+  /** Control: XBPM may run tests in the test browser of this computer. Turned on only by the person here. */
+  control: boolean;
+  /** Hosts the test browser may open. */
+  controlHosts: string[];
 }
 
 /** Range of the size slider of the small octopus next to a selection (percent). */
@@ -82,9 +87,11 @@ export interface Features {
   agents?: boolean;
   /** Remotes of the Pilot add-on can be used here (missing on an older XBPM). */
   pilot?: boolean;
+  /** Tests of the Tester add-on can be run on this computer (missing on an older XBPM). */
+  tester?: boolean;
 }
 
-export const NO_FEATURES: Features = { tasks: false, files: false, agents: false, pilot: false };
+export const NO_FEATURES: Features = { tasks: false, files: false, agents: false, pilot: false, tester: false };
 
 export interface Account {
   username: string;
@@ -360,6 +367,8 @@ export interface AppState {
   features: Features;
   /** Copy & paste in a row, missing or null where it is not available (browser, VS Code, other systems). */
   clipQueue?: ClipState | null;
+  /** Missing where tests cannot be run (browser, VS Code). */
+  control?: ControlState;
 }
 
 export interface StartRequest {

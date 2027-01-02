@@ -32,7 +32,8 @@
     "dompurify": "3.2.6",
     "electron-updater": "6.8.11",
     "koffi": "3.5.1",
-    "marked": "15.0.12"
+    "marked": "15.0.12",
+    "playwright-core": "1.66.1"
   },
   "devDependencies": {
     "@eslint/js": "9.15.0",

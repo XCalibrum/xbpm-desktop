@@ -49,6 +49,8 @@ export function makeState(patch: Partial<AppState> = {}): AppState {
       taskNotify: true,
       theme: "system",
       seasonEffects: true,
+      control: false,
+      controlHosts: [],
     },
     account: { username: "anna", display_name: "Anna Nowak" },
     signingIn: false,

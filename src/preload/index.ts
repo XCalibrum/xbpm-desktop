@@ -73,6 +73,13 @@ const bridge: XbpmBridge = {
   getPilot: (id) => ipcRenderer.invoke(CH.pilotGet, id),
   pressPilot: (id, elementId, seen) => ipcRenderer.invoke(CH.pilotPress, id, elementId, seen),
   pilotActivity: (kind, runId) => ipcRenderer.invoke(CH.pilotActivity, kind, runId),
+  control: {
+    turn: (on) => ipcRenderer.invoke(CH.controlTurn, on),
+    stop: () => ipcRenderer.invoke(CH.controlStop),
+    setHosts: (hosts) => ipcRenderer.invoke(CH.controlHosts, hosts),
+    openBrowser: () => ipcRenderer.invoke(CH.controlBrowser),
+    reset: () => ipcRenderer.invoke(CH.controlReset),
+  },
 };
 
 contextBridge.exposeInMainWorld("xbpm", bridge);

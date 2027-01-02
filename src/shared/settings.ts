@@ -1,5 +1,6 @@
 import { DEFAULT_SHORTCUT } from "./accelerator";
 import { DEFAULT_EXCLUDED, cleanExcluded } from "./apps";
+import { cleanHosts } from "./control";
 import { isLang } from "./i18n";
 import { BUBBLE_SIZE, DEFAULT_HISTORY_LIMIT, OCTOPUS_SIZE, THEMES, TRIGGERS, type Lang, type Settings, type Theme, type Trigger } from "./types";
 
@@ -26,6 +27,8 @@ export function defaults(lang: Lang): Settings {
     taskNotify: true,
     theme: "system",
     seasonEffects: true,
+    control: false,
+    controlHosts: [],
   };
 }
 
@@ -63,5 +66,7 @@ export function sanitize(raw: unknown, fallback: Settings): Settings {
     taskNotify: typeof o.taskNotify === "boolean" ? o.taskNotify : fallback.taskNotify,
     theme: THEMES.includes(o.theme as Theme) ? (o.theme as Theme) : fallback.theme,
     seasonEffects: typeof o.seasonEffects === "boolean" ? o.seasonEffects : fallback.seasonEffects,
+    control: typeof o.control === "boolean" ? o.control : fallback.control,
+    controlHosts: Array.isArray(o.controlHosts) ? cleanHosts(o.controlHosts) : [...fallback.controlHosts],
   };
 }

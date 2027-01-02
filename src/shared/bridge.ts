@@ -65,6 +65,11 @@ export const CH = {
   pilotGet: "pilot:get",
   pilotPress: "pilot:press",
   pilotActivity: "pilot:activity",
+  controlTurn: "control:turn",
+  controlStop: "control:stop",
+  controlHosts: "control:hosts",
+  controlBrowser: "control:browser",
+  controlReset: "control:reset",
 } as const;
 
 /** A file chosen in the system dialog. `data` is null when it is over the size limit (only the name and size are known). */
@@ -83,6 +88,19 @@ export interface UploadRequest {
 }
 
 export type SettingsPatch = Partial<Pick<Settings, "lang" | "langAuto" | "autostart" | "showOctopus" | "trigger" | "bubbleSize" | "octopusSize" | "clipAuto" | "excluded" | "paused" | "historyLimit" | "taskNotify" | "theme" | "seasonEffects">>;
+
+/** Running tests on this computer. Only the desktop app has it. */
+export interface ControlBridge {
+  /** Turning on may open the browser for a sign in with the consent. */
+  turn(on: boolean): Promise<Result<null>>;
+  /** Ends the running test and the ones waiting for this computer. */
+  stop(): Promise<Result<null>>;
+  setHosts(hosts: string[]): Promise<void>;
+  /** Opens the window of the test browser, so the person can sign in to the tested application. */
+  openBrowser(): Promise<Result<null>>;
+  /** New keys: the computer asks for approval again. */
+  reset(): Promise<Result<null>>;
+}
 
 /** What the windows can ask the main process for (`window.xbpm`). */
 export interface XbpmBridge {
@@ -176,4 +194,5 @@ export interface XbpmBridge {
   /** Presses a button. `seen` is the key of the action shown to the person. */
   pressPilot(id: string, elementId: string, seen: string): Promise<Result<PilotPress>>;
   pilotActivity(kind: "process" | "agent", runId: string): Promise<Result<PilotActivity>>;
+  control?: ControlBridge;
 }
