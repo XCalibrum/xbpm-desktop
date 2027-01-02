@@ -1,4 +1,4 @@
-# Windows: an installer for the current user (no administrator rights) and a portable ZIP.
+# Windows: an installer for the current user (no administrator rights). No portable ZIP: antivirus flagged it.
 # macOS: DMG and ZIP (arm64 and Intel, not notarized). Linux: AppImage (x64).
 # Built only by GitHub Actions from public code, each release lists SHA-256 sums of its files.
 # File names carry no version, so .../releases/latest/download/<name> is a lasting download link (README).
@@ -27,8 +27,6 @@ electronLanguages:
 win:
   target:
     - target: nsis
-      arch: [x64]
-    - target: zip
       arch: [x64]
   icon: resources/icon.ico
   artifactName: XBPM-Desktop-windows-${arch}.${ext}

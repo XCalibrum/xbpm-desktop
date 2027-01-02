@@ -150,9 +150,8 @@ npm run build:web   # dist-web/, which XBPM serves (in the abpm repository: node
 
 ### macOS
 
-1. Download for [Apple silicon (M1 and newer)](https://github.com/XCalibrum/xbpm-desktop/releases/download/v0.3.6/XBPM-Desktop-mac-arm64.dmg) or
-   [Intel](https://github.com/XCalibrum/xbpm-desktop/releases/download/v0.3.6/XBPM-Desktop-mac-x64.dmg), open the file and drag XBPM Desktop to Applications.
-   The newest build for macOS is 0.3.6.
+1. Download for [Apple silicon (M1 and newer)](https://github.com/XCalibrum/xbpm-desktop/releases/latest/download/XBPM-Desktop-mac-arm64.dmg) or
+   [Intel](https://github.com/XCalibrum/xbpm-desktop/releases/latest/download/XBPM-Desktop-mac-x64.dmg), open the file and drag XBPM Desktop to Applications.
 2. The app is not notarized yet, so macOS blocks the first start. Open **System Settings**, **Privacy & Security**,
    click **Open Anyway** next to XBPM Desktop and confirm. (Or use the quick install below, which does it for you.)
 
@@ -190,9 +189,7 @@ irm https://raw.githubusercontent.com/XCalibrum/xbpm-desktop/main/scripts/instal
 curl -fsSL https://raw.githubusercontent.com/XCalibrum/xbpm-desktop/main/scripts/install/install.sh | sh
 ```
 
-All files are on the [Releases](https://github.com/XCalibrum/xbpm-desktop/releases) page. Besides the setup there
-is `XBPM-Desktop-windows-x64.zip`, a portable version: unpack anywhere and run `XBPM Desktop.exe`. It does not
-update itself.
+All files are on the [Releases](https://github.com/XCalibrum/xbpm-desktop/releases) page.
 
 ### For IT departments
 
@@ -207,6 +204,23 @@ update itself.
 - Settings are in `%APPDATA%\XBPM Desktop\settings.json`, the refresh token in `session.bin` next to it,
   encrypted with DPAPI for the Windows account.
 
+## Code signing policy
+
+Releases are not code signed yet. We are preparing an application for free code signing for open source
+projects at [SignPath Foundation](https://signpath.org/).
+
+- Committers, reviewers and approvers: members of the
+  [XCalibrum organization](https://github.com/orgs/XCalibrum/people). Changes of people who are not committers
+  are reviewed before they are merged.
+- Releases are built only by GitHub Actions from the tagged public code. A Windows build that Microsoft
+  Defender flags is not published.
+
+### Privacy policy
+
+This program will not transfer any information to other networked systems unless specifically requested by the
+user or the person installing or operating it. It connects to the XBPM server whose address the user enters
+(what is sent there is described above) and to GitHub to check for and download updates. No telemetry.
+
 ## Development
 
 Requires Node.js 22.12 or newer (Node 22.11 works with `node --experimental-require-module
@@ -219,7 +233,7 @@ npm test           # unit and window tests (Vitest)
 XBPM_UIA=1 npx vitest run src/main/tests/controlProgram.test.ts   # Windows programs on a real window, without the focus
 npm run lint       # ESLint and TypeScript
 npm run build      # production bundle in out/
-npm run dist       # Windows setup and ZIP in dist/ (also dist:mac, dist:linux on those systems)
+npm run dist       # Windows setup in dist/ (also dist:mac, dist:linux on those systems)
 npm run checksums  # SHA256SUMS.txt for the files in dist/
 npx electron scripts/icons.cjs   # redraw the icons from the octopus component
 ```
@@ -301,9 +315,9 @@ podpisany, więc Windows może ostrzec („System Windows ochronił Twój komput
 **Uruchom mimo to**. Instalacja trwa kilka sekund, tylko dla Ciebie i bez uprawnień administratora. Aplikacja dodaje
 skrót na pulpicie, uruchamia się razem z Windows i sama się aktualizuje.
 
-macOS: [Apple silicon](https://github.com/XCalibrum/xbpm-desktop/releases/download/v0.3.6/XBPM-Desktop-mac-arm64.dmg) albo [Intel](https://github.com/XCalibrum/xbpm-desktop/releases/download/v0.3.6/XBPM-Desktop-mac-x64.dmg), przeciągnij
+macOS: [Apple silicon](https://github.com/XCalibrum/xbpm-desktop/releases/latest/download/XBPM-Desktop-mac-arm64.dmg) albo [Intel](https://github.com/XCalibrum/xbpm-desktop/releases/latest/download/XBPM-Desktop-mac-x64.dmg), przeciągnij
 aplikację do Programów, a przy pierwszym uruchomieniu otwórz **Ustawienia systemowe**, **Prywatność i ochrona** i
-kliknij **Otwórz mimo to**. Najnowsza wersja na macOS to 0.3.6. Linux: [AppImage](https://github.com/XCalibrum/xbpm-desktop/releases/latest/download/XBPM-Desktop-linux-x86_64.AppImage) (`chmod +x`, wymaga FUSE 2).
+kliknij **Otwórz mimo to**. Linux: [AppImage](https://github.com/XCalibrum/xbpm-desktop/releases/latest/download/XBPM-Desktop-linux-x86_64.AppImage) (`chmod +x`, wymaga FUSE 2).
 Wersje na macOS i Linuksa to na razie podgląd: czytanie zaznaczenia, gesty myszy i autoaktualizacja działają tylko
 w Windows.
 
@@ -315,8 +329,7 @@ pokaże „Gotowe”. Proces trafia do maskotki, gdy administrator XBPM włączy
 
 Szybka instalacja z terminala: Windows `irm https://raw.githubusercontent.com/XCalibrum/xbpm-desktop/main/scripts/install/install.ps1 | iex`,
 macOS i Linux `curl -fsSL https://raw.githubusercontent.com/XCalibrum/xbpm-desktop/main/scripts/install/install.sh | sh`
-(pobranie jest sprawdzane sumą SHA-256 wydania). Wersja przenośna ZIP (bez aktualizacji) jest na stronie
-[wydań](https://github.com/XCalibrum/xbpm-desktop/releases). Dział IT sprawdzi plik po sumie
+(pobranie jest sprawdzane sumą SHA-256 wydania). Dział IT sprawdzi plik po sumie
 z `SHA256SUMS.txt` albo przez `gh attestation verify`, a dopuści go po ścieżce
 `%LOCALAPPDATA%\Programs\xbpm-desktop\XBPM Desktop.exe` lub skrócie (szczegóły w części angielskiej).
 Nowe wydanie: `npm run release -- patch`.

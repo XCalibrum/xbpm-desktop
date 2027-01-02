@@ -1,5 +1,5 @@
 # A release is built only here, from the tagged public code. Run `npm run release -- patch` (or minor / major):
-# it bumps package.json, tags vX.Y.Z and pushes. The release carries Windows (setup, ZIP), macOS (DMG, ZIP, arm64
+# it bumps package.json, tags vX.Y.Z and pushes. The release carries Windows (setup), macOS (DMG, ZIP, arm64
 # and Intel) and Linux (AppImage) files, update metadata, SHA256SUMS.txt (macOS: SHA256SUMS-macos.txt, added when a machine was free) and a signed build provenance (check it with: gh attestation verify <file> --repo XCalibrum/xbpm-desktop).
 #
 # The build jobs install dependencies with read access only, the publish job has the write rights and the
@@ -65,6 +65,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run ${{ matrix.script }}
+      - name: Microsoft Defender finds nothing in the Windows build
+        if: matrix.name == 'windows'
+        shell: pwsh
+        run: ./scripts/ci/defender-scan.ps1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-${{ matrix.name }}
