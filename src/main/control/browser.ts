@@ -9,6 +9,8 @@ export interface StepOutcome {
   result?: "ok" | "blocked";
   note?: string;
   page?: { url: string; title: string; text: string };
+  /** For AI that chooses the next step: what can be used on the screen. */
+  elements?: ElementInfo[];
   shot?: string;
 }
 
@@ -305,6 +307,13 @@ export class TestBrowser {
     try {
       const page = c.step.n === 1 ? await this.fresh() : this.current();
       if (turn !== this.turn) throw new Blocked("control.note.closed");
+      if (c.step.action === "look") {
+        if (c.step.url) await this.goTo(page, c.step.url);
+        await this.settle(this.current());
+        this.checkHost();
+        const now = this.current();
+        return { page: await this.read(now), elements: (await this.elements(now)).map((x) => x.info), shot: undefined };
+      }
       if (CHECKS.has(c.step.action)) {
         await this.settle(page);
         this.checkHost();

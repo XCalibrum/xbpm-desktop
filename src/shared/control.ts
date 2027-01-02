@@ -15,6 +15,19 @@ export interface ControlRun {
   pointOf: number;
   stepN: number;
   stepOf: number;
+  /** AI is looking at the screen and chooses what to do next. */
+  looking?: boolean;
+}
+
+/** How the last test on this computer ended. */
+export interface ControlResult {
+  test: string;
+  status: string;
+  counts: { passed: number; failed: number; blocked: number; open: number };
+  /** Why it ended early. */
+  note: string;
+  /** The address in XBPM. */
+  link: string;
 }
 
 export interface ControlState {
@@ -31,6 +44,8 @@ export interface ControlState {
   /** The last program a test wanted and was refused. */
   rejectedProgram: string | null;
   run: ControlRun | null;
+  /** Since the app was started. */
+  last?: ControlResult | null;
 }
 
 /** A program of this computer: a file (`path`) or a program from the Microsoft Store (`app`, its application id). */
@@ -131,4 +146,34 @@ export function findProgram(wanted: string, programs: ControlProgram[]): Control
   // „program Faktury”: the name as whole words inside the description
   const words = ` ${text.replace(/\.exe\b/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
   return one(programs.filter((p) => names(p).some((n) => words.includes(` ${n.replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `))));
+}
+
+export type TestTarget = { url: string } | { program: string } | { refused: string } | null;
+
+const ADDRESS = /https?:\/\/[^\s„”“"'<>()[\]`*]+/i;
+const LOCAL = /^(localhost|127\.|\[::1\]|192\.168\.|10\.)/;
+const withScheme = (host: string) => `${LOCAL.test(host) ? "http" : "https"}://${host}`;
+
+/**
+ * What the person wants tested: an allowed page or program named in `where`, otherwise in the request itself, otherwise
+ * the only one allowed here. `refused` is a host outside the list, null means it is not known.
+ */
+export function testTarget(goal: string, where: string, hosts: string[], programs: ControlProgram[]): TestTarget {
+  for (const text of [where.trim(), goal]) {
+    if (!text) continue;
+    const address = ADDRESS.exec(text)?.[0].replace(/[.,;:!?]+$/, "") ?? (text === goal ? null : cleanHost(text) && /[.:]|^localhost/i.test(text) && !/\.exe$/i.test(text) ? withScheme(text) : null);
+    if (address) {
+      if (hostAllowed(address, hosts)) return { url: address };
+      const host = cleanHost(address);
+      return host ? { refused: host } : null;
+    }
+    const program = findProgram(text, programs);
+    if (program) return { program: program.name };
+    const named = hosts.filter((h) => !h.startsWith("*") && text.toLowerCase().includes(h));
+    if (named.length === 1) return { url: withScheme(named[0]!) };
+    if (text !== goal) return null;
+  }
+  const plain = hosts.filter((h) => !h.startsWith("*"));
+  if (plain.length + programs.length !== 1) return null;
+  return programs[0] ? { program: programs[0].name } : { url: withScheme(plain[0]!) };
 }

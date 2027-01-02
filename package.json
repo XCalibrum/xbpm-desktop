@@ -1,7 +1,7 @@
 {
   "name": "xbpm-desktop",
   "productName": "XBPM Desktop",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "The XBPM mascot on your desktop: select text in any app and run an XBPM process on it.",
   "license": "Apache-2.0",
   "author": "Calibrum",

@@ -141,8 +141,9 @@ function setup(over: { register?: () => Promise<never>; outcome?: () => Promise<
     find: vi.fn(),
     report: vi.fn(over.report ?? (async () => ({ go: true }))),
     stop: vi.fn(async () => {}),
+    auto: vi.fn(async () => ({ go: true, run_id: "r", link: "/x" })),
   };
-  const browser = { run: vi.fn(over.outcome ?? (async () => ({ result: "ok" }))), drop: vi.fn(async () => {}), release: vi.fn(), close: vi.fn(async () => {}) };
+  const browser = { run: vi.fn(over.outcome ?? (async () => ({ result: "ok" }))), drop: vi.fn(async () => {}), release: vi.fn(), end: vi.fn(async () => {}), close: vi.fn(async () => {}) };
   const seen: ControlStatus[] = [];
   const started = vi.fn();
   const events: ControlEvents = { changed: () => seen.push(control.state().status), started, say: (k) => k, hosts: () => ["a.pl"] };
@@ -172,6 +173,19 @@ describe("control", () => {
     await vi.waitFor(() => expect(started).toHaveBeenCalled());
     await vi.waitFor(() => expect(control.state()).toMatchObject({ status: "ready", run: null }));
     expect(browser.release).toHaveBeenCalled();
+    await vi.waitFor(() => expect(browser.end).toHaveBeenCalledTimes(1));
+    await control.stop();
+  });
+
+  it("hands over what the person wants tested and keeps how it ended", async () => {
+    const summary = { status: "failed", counts: { passed: 1, failed: 1, blocked: 0, open: 0 }, note: "", link: "/addons/tester/t/run/r" };
+    const { control, channel } = setup({ report: async () => ({ go: true, finished: true, summary }) });
+    await expect(control.auto("Sprawdź", { url: "http://a.pl" })).rejects.toMatchObject({ code: "control.notReady" });
+    await control.start();
+    await vi.waitFor(() => expect(control.state().last).toEqual({ test: "Formularz", ...summary }));
+    await control.auto("Sprawdź", { url: "http://a.pl" });
+    expect(channel.auto).toHaveBeenCalledWith("Sprawdź", { url: "http://a.pl" });
+    expect(control.state().last).toBeNull();
     await control.stop();
   });
 
@@ -196,6 +210,7 @@ describe("control", () => {
       if (where === "here") await control.stopRun();
       await vi.advanceTimersByTimeAsync(1_500);
       expect(browser.drop).toHaveBeenCalled();
+      expect(browser.end).not.toHaveBeenCalled();
       expect(channel.report).not.toHaveBeenCalled();
       expect(control.on).toBe(true);
       expect(control.state()).toMatchObject({ status: "ready", run: null });
@@ -264,5 +279,7 @@ describe("allowed programs", () => {
     await step(4, "click");
     await step(1, "click");
     expect(went).toEqual(["reset", "program:open:1", "program:click:2", "www:open:1", "www:click:4", "reset", "www:click:1"]);
+    await machine.end();
+    expect(went.at(-1)).toBe("reset");
   });
 });

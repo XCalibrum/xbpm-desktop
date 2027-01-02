@@ -75,9 +75,11 @@ compares the fingerprint and approves the computer, and only then it gets work.
 
 - Tests run in a separate window of Chrome or Edge (Playwright, no browser download) with its own profile. Your mouse,
   keyboard and usual browser are not used. Sign in to the tested application there yourself, tests never type passwords.
+- **Test it for me** in the panel: write in your own words what to check and where. AI of XBPM looks at the screen, plans the
+  points, goes through them here and saves the test with its results in XBPM. It works only on allowed addresses and programs.
 - Only hosts from your list of allowed addresses open as pages. The list is empty at first.
 - Windows programs are steered through UI Automation in a separate process: it presses buttons and sets values inside the
-  program, without the mouse, the keyboard or the focus. Only programs from your list start (empty at first, no command
+  program, without the mouse, the keyboard or the focus. A program started by a test is closed when the test ends. Only programs from your list start (empty at first, no command
   line, PowerShell or system tools), only windows opened by the test are seen, and only processes started by the test are
   ended. Password fields are never filled and are painted over on pictures.
 - In Windows Forms programs buttons, menu entries, links and double clicks go as messages to the window of the tested
@@ -283,7 +285,8 @@ przechodzić zatwierdzone ścieżki testów stron www i programów Windows. Stro
 własnym profilem, a programami steruje UI Automation, bez Twojej myszy i klawiatury. Otwierają się tylko strony i programy z
 Twojej listy. Do testowanej aplikacji logujesz się tam sam, haseł
 testy nie wpisują. Administrator porównuje odcisk i dopuszcza komputer w XBPM. W trakcie testu maskotka z kulą i
-przyciskiem zatrzymania jest zawsze widoczna. Tekst i zrzuty testowanych stron trafiają do XBPM i skonfigurowanego w nim AI.
+przyciskiem zatrzymania jest zawsze widoczna. W panelu „Przetestuj za mnie” napiszesz własnymi słowami, co sprawdzić. AI samo
+ułoży punkty, przejdzie je na tym komputerze i zapisze test z wynikami w XBPM. Tekst i zrzuty testowanych stron trafiają do XBPM i skonfigurowanego w nim AI.
 
 Sposób wywołania wybierasz w Ustawieniach (skrót działa zawsze): „Po zaznaczeniu” (mała maskotka przy
 kursorze po zaznaczeniu myszą, domyślnie), „Ctrl + prawy przycisk” albo „Tylko skrót klawiszowy”. Reagowanie na

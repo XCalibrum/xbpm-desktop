@@ -83,6 +83,9 @@ describe.skipIf(process.env.XBPM_UIA !== "1" || !existsSync(CSC))("test programs
     expect(grey.length).toBeGreaterThan(2_000);
     expect(rows.filter((y) => y > last!.height * 0.3 && y < last!.height * 0.45).length / rows.length).toBeGreaterThan(0.95);
 
+    const look = await step("look");
+    expect(look.page!.url).toContain("Faktury");
+    expect(look.elements!.map((e) => e.name)).toEqual(expect.arrayContaining(["Numer faktury", "Zapisz"]));
     expect(await step("type", "Numer faktury", "FV/1/2027")).toMatchObject({ result: "ok" });
     expect(await step("select", "Stawka VAT", "8%")).toMatchObject({ result: "ok" });
     expect(await step("click", "Opłacona")).toMatchObject({ result: "ok" });

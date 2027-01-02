@@ -19,7 +19,7 @@ export class TestMachine {
       this.paged = false;
       await this.programs.reset();
     }
-    if (c.step.action === "open" && (c.step.program || c.step.url)) this.where = c.step.program ? "program" : "page";
+    if (["open", "look"].includes(c.step.action) && (c.step.program || c.step.url)) this.where = c.step.program ? "program" : "page";
     if (this.where === "program") return this.programs.run(c, ask, say);
     // the browser opens a tab for the first step, which here may come after the steps in a program
     const step = this.paged ? c.step : { ...c.step, n: 1 };
@@ -29,6 +29,11 @@ export class TestMachine {
 
   async drop(): Promise<void> {
     await Promise.all([this.programs.drop(), this.browser.drop()]);
+  }
+
+  /** The test went to its end: programs it started do not stay behind. A page stays to be looked at. */
+  async end(): Promise<void> {
+    await this.programs.reset();
   }
 
   release(): void {

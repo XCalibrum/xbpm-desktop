@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { cleanHost, programKey, type ControlProgram, type ControlState } from "@shared/control";
 import type { AppState, Result } from "@shared/types";
+import { progressOf } from "./AutoTest";
 import { bridge, errorText, useT } from "./bridge";
 
 /** Running tests on this computer: the switch, what the administrator compares, allowed addresses and the test browser. */
@@ -49,7 +50,7 @@ export function ControlSettings({ state, control }: { state: AppState; control: 
             <p>
               {t("control.running", { test: run.test, name: run.startedBy })}
               <br />
-              <span className="muted">{t("control.progress", { ...run })}</span>
+              <span className="muted">{progressOf(run, t)}</span>
             </p>
             <button type="button" onClick={() => void attempt(() => door.stop())}>
               {t("control.stop")}

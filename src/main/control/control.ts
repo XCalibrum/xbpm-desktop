@@ -1,4 +1,4 @@
-import type { ControlRun, ControlState, ControlStatus } from "@shared/control";
+import type { ControlResult, ControlRun, ControlState, ControlStatus } from "@shared/control";
 import type { TextKey } from "@shared/i18n";
 import { AppError } from "../errors";
 import type { Blocked, StepOutcome, TestBrowser } from "./browser";
@@ -14,18 +14,21 @@ export interface ControlEvents {
   changed: () => void;
   /** A test has just started on this computer. */
   started: (run: ControlRun) => void;
+  /** A test on this computer has ended. */
+  done?: (result: ControlResult) => void;
   say: (key: TextKey, params: Record<string, string>) => string;
   hosts: () => string[];
 }
 
-type Channel = Pick<ControlChannel, "fingerprint" | "register" | "hello" | "next" | "alive" | "find" | "report" | "stop">;
-type Browser = Pick<TestBrowser, "run" | "drop" | "release" | "close">;
+type Channel = Pick<ControlChannel, "fingerprint" | "register" | "hello" | "next" | "alive" | "find" | "report" | "stop" | "auto">;
+type Browser = Pick<TestBrowser, "run" | "drop" | "release" | "close"> & { /** The test went to its end. */ end(): Promise<void> };
 
 /** Runs tests of XBPM on this computer, one step at a time, only while the person keeps it turned on. */
 export class Control {
   private status: ControlStatus = "off";
   private run: ControlRun | null = null;
   private runId = "";
+  private last: ControlResult | null = null;
   private rejected: string | null = null;
   private rejectedProgram: string | null = null;
   private turn = 0;
@@ -41,7 +44,7 @@ export class Control {
   ) {}
 
   state(): Omit<ControlState, "enabled" | "hosts" | "programs"> {
-    return { status: this.status, fingerprint: this.channel?.fingerprint ?? "", rejected: this.rejected, rejectedProgram: this.rejectedProgram, run: this.run };
+    return { status: this.status, fingerprint: this.channel?.fingerprint ?? "", rejected: this.rejected, rejectedProgram: this.rejectedProgram, run: this.run, last: this.last };
   }
 
   get on(): boolean {
@@ -92,6 +95,14 @@ export class Control {
   async stopRun(): Promise<void> {
     this.stopStep?.();
     await this.channel?.stop();
+  }
+
+  /** The person asks for a test in their own words. It waits for the ones this computer already has. */
+  async auto(goal: string, target: { url: string } | { program: string }): Promise<void> {
+    if (!this.channel || (this.status !== "ready" && this.status !== "running")) throw new AppError("control.notReady");
+    this.last = null;
+    this.events.changed();
+    await this.channel.auto(goal, target);
   }
 
   forgetRejected(): void {
@@ -155,7 +166,7 @@ export class Control {
   private async work(c: StepCommand): Promise<void> {
     const first = c.run_id !== this.runId;
     this.runId = c.run_id;
-    this.run = { test: c.test, startedBy: c.started_by, point: c.point.title, pointN: c.point.n, pointOf: c.point.of, stepN: c.step.n, stepOf: c.step.of };
+    this.run = { test: c.test, startedBy: c.started_by, point: c.point.title, pointN: c.point.n, pointOf: c.point.of, stepN: c.step.n, stepOf: c.step.of, looking: c.step.action === "look" };
     this.status = "running";
     if (first) this.events.started(this.run);
     this.events.changed();
@@ -186,7 +197,13 @@ export class Control {
         const answer = await Promise.race([ended, channel.report(c, { ...outcome, attempt })]);
         if (!answer?.again) {
           if (answer && !answer.go) stopped = true;
-          if (answer?.finished) over = true;
+          if (answer?.finished) {
+            over = true;
+            if (answer.summary) {
+              this.last = { test: c.test, ...answer.summary };
+              this.events.done?.(this.last);
+            }
+          }
           break;
         }
         reporting = false;
@@ -199,6 +216,7 @@ export class Control {
     if (stopped) await this.browser.drop();
     // the sign on the screen goes away with the test, not after the next question for work
     if (stopped || over) this.finished();
+    if (over && !stopped) await this.browser.end();
   }
 
   private step(c: StepCommand): Promise<StepOutcome> {

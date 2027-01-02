@@ -190,7 +190,12 @@ export class TestPrograms {
   async run(c: StepCommand, ask: Ask, say: (b: Blocked) => string): Promise<StepOutcome> {
     const turn = this.turn;
     try {
-      if (c.step.action === "open" && c.step.program) {
+      if (c.step.action === "look") {
+        if (c.step.program) await this.launch(c.step.program, turn);
+        const view = await this.settle();
+        if (!view) throw new Blocked("control.note.programGone", { name: this.name });
+        return { page: { url: this.name, title: view.title, text: view.text }, elements: view.elements };
+      } else if (c.step.action === "open" && c.step.program) {
         await this.launch(c.step.program, turn);
       } else if (CHECKS.has(c.step.action)) {
         const view = await this.settle();

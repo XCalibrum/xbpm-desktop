@@ -2,12 +2,15 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ControlState } from "@shared/control";
+import { AutoTest } from "../AutoTest";
 import { OctopusWindow } from "../OctopusWindow";
 import { SettingsWindow } from "../SettingsWindow";
+import { translate } from "@shared/i18n";
+import type { T } from "../bridge";
 import { installBridge, makeState } from "./fakeBridge";
 
 const ok = { ok: true, value: null } as const;
-const door = { turn: vi.fn(async () => ok), stop: vi.fn(async () => ok), setHosts: vi.fn(async () => {}), openBrowser: vi.fn(async () => ok), reset: vi.fn(async () => ok), pickProgram: vi.fn(async () => ok), storePrograms: vi.fn(async () => [{ name: "Kalkulator", app: "Calc!App" }, { name: "Notatnik", app: "Note!App" }]), addStoreProgram: vi.fn(async () => ok), removeProgram: vi.fn(async () => {}) };
+const door = { auto: vi.fn(async (): Promise<unknown> => ok), openLast: vi.fn(async () => {}), turn: vi.fn(async () => ok), stop: vi.fn(async () => ok), setHosts: vi.fn(async () => {}), openBrowser: vi.fn(async () => ok), reset: vi.fn(async () => ok), pickProgram: vi.fn(async () => ok), storePrograms: vi.fn(async () => [{ name: "Kalkulator", app: "Calc!App" }, { name: "Notatnik", app: "Note!App" }]), addStoreProgram: vi.fn(async () => ok), removeProgram: vi.fn(async () => {}) };
 const control = (patch: Partial<ControlState> = {}): ControlState => ({ enabled: false, status: "off", fingerprint: "", hosts: [], rejected: null, programs: [], rejectedProgram: null, run: null, ...patch });
 const run = { test: "Formularz", startedBy: "Ola", point: "Zapis", pointN: 1, pointOf: 2, stepN: 2, stepOf: 3 };
 const features = { tasks: false, files: false, tester: true };
@@ -77,5 +80,51 @@ describe("Control", () => {
     expect(screen.getByRole("button", { name: /wykonuje test „Formularz”.*Ola/ })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Zatrzymaj test „Formularz”" }));
     expect(door.stop).toHaveBeenCalled();
+  });
+});
+
+describe("testing what the person wrote", () => {
+  const t: T = (key, params) => translate("pl", key, params);
+  const show = (patch: Partial<ControlState>) => render(<AutoTest control={control({ enabled: true, status: "ready", ...patch })} t={t} onBack={() => {}} />);
+
+  it("asks only for the description and the place", async () => {
+    show({ hosts: ["a.pl", "*.b.pl"], programs: [{ name: "Faktury", path: "C:\\a\\F.exe" }] });
+    const start = screen.getByRole("button", { name: "Przetestuj" });
+    expect(start).toBeDisabled();
+    await userEvent.type(screen.getByRole("textbox", { name: "Co przetestować" }), " Sprawdź fakturę ");
+    await userEvent.type(screen.getByRole("combobox", { name: /Gdzie/ }), "Faktury");
+    expect([...document.querySelectorAll("datalist option")].map((o) => o.getAttribute("value"))).toEqual(["Faktury", "a.pl"]);
+    await userEvent.click(start);
+    expect(door.auto).toHaveBeenCalledWith("Sprawdź fakturę", "Faktury");
+    expect(screen.getByRole("status")).toHaveTextContent("Test czeka");
+  });
+
+  it("offers to allow the address and tries again", async () => {
+    door.auto.mockResolvedValueOnce({ ok: false, error: { code: "control.host", params: { host: "c.pl" } } });
+    show({ hosts: ["a.pl"] });
+    await userEvent.type(screen.getByRole("textbox", { name: "Co przetestować" }), "Sprawdź https://c.pl");
+    await userEvent.click(screen.getByRole("button", { name: "Przetestuj" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Adresu c.pl nie ma");
+    await userEvent.click(screen.getByRole("button", { name: "Dodaj c.pl i przetestuj" }));
+    expect(door.setHosts).toHaveBeenCalledWith(["a.pl", "c.pl"]);
+    expect(door.auto).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows what is going on, stops it and opens the result", async () => {
+    const { unmount } = show({ status: "running", run: { ...run, looking: true } });
+    expect(screen.getByText(/AI wybiera następny krok/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Zatrzymaj" }));
+    expect(door.stop).toHaveBeenCalled();
+    unmount();
+    show({ last: { test: "Faktury", status: "failed", counts: { passed: 1, failed: 2, blocked: 0, open: 0 }, note: "", link: "/x" } });
+    expect(screen.getByText("Nie działa: Faktury")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Otwórz wynik w XBPM" }));
+    expect(door.openLast).toHaveBeenCalled();
+  });
+
+  it("says what to do when Control is off", () => {
+    show({ enabled: false, status: "off" });
+    expect(screen.getByRole("status")).toHaveTextContent("Najpierw włącz Kontrolę");
+    expect(screen.queryByRole("textbox")).toBeNull();
   });
 });

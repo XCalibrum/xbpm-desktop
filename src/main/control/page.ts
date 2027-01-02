@@ -49,7 +49,7 @@ export const COLLECT = `(() => {
     return out.join(", ");
   };
   const els = found.filter(visible).slice(0, 300);
-  return { els, info: els.map((el) => ({ role: role(el), name: name(el).slice(0, 120), near: near(el), state: state(el) })) };
+  return { els, info: els.map((el) => ({ role: role(el), name: name(el).slice(0, 120), near: near(el), state: state(el), ...(el.tagName === "SELECT" ? { options: [...el.options].map((o) => clean(o.label)).join(" | ").slice(0, 300) } : {}) })) };
 })()`;
 
 export const PAGE_TEXT = `(() => (document.body?.innerText || "").replace(/[ \\t]+/g, " ").replace(/\\n\\s*\\n+/g, "\\n").trim().slice(0, 18000))()`;
@@ -59,6 +59,8 @@ export interface ElementInfo {
   name: string;
   near: string;
   state: string;
+  /** What can be chosen from a list. */
+  options?: string;
 }
 
 const KIND =

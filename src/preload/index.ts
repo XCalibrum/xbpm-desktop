@@ -76,6 +76,8 @@ const bridge: XbpmBridge = {
   control: {
     turn: (on) => ipcRenderer.invoke(CH.controlTurn, on),
     stop: () => ipcRenderer.invoke(CH.controlStop),
+    auto: (goal, where) => ipcRenderer.invoke(CH.controlAuto, goal, where),
+    openLast: () => ipcRenderer.invoke(CH.controlOpen),
     setHosts: (hosts) => ipcRenderer.invoke(CH.controlHosts, hosts),
     openBrowser: () => ipcRenderer.invoke(CH.controlBrowser),
     reset: () => ipcRenderer.invoke(CH.controlReset),

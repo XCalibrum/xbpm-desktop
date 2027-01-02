@@ -69,6 +69,16 @@ describe.skipIf(!CHROME.some((x) => existsSync(x)))("test browser (real Chrome, 
     expect(checked.page!.title).toBe("Zgłoszenia");
   }, 40_000);
 
+  it("shows AI the screen: what can be used, what can be chosen, and no password", async () => {
+    const seen = await run(step("look", "", "", { n: 1, url: `http://${host}/` }));
+    expect(seen.result).toBeUndefined();
+    expect(seen.page).toMatchObject({ title: "Zgłoszenia" });
+    expect(seen.elements!.map((e) => e.name)).toEqual(expect.arrayContaining(["Tytuł", "Zapisz", "Pokaż"]));
+    expect(seen.elements!.find((e) => e.name === "Priorytet")!.options).toBe("Niski | Wysoki");
+    expect(JSON.stringify(seen)).not.toContain("tajne");
+    expect((await run(step("look", "", "", { n: 1, url: "http://127.0.0.2:1/" }))).result).toBe("blocked");
+  }, 40_000);
+
   it("asks XBPM when the name is not clear and gives up when nothing fits", async () => {
     await run(step("open", "", "", { n: 1, url: `http://${host}/` }));
     asked.length = 0;

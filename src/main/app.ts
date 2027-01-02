@@ -24,7 +24,7 @@ import {
 } from "electron";
 import { label } from "@shared/accelerator";
 import { isExcluded } from "@shared/apps";
-import { cleanHosts, cleanPrograms, programKey, type ControlProgram, type ControlRun } from "@shared/control";
+import { cleanHosts, cleanPrograms, programKey, testTarget, type ControlProgram, type ControlResult, type ControlRun } from "@shared/control";
 import { CH, type PickedFile, type SettingsPatch, type UploadRequest } from "@shared/bridge";
 import { isLang, matchLang, systemLang, translate, type TextKey } from "@shared/i18n";
 import {
@@ -221,6 +221,7 @@ export class DesktopApp {
       {
         changed: () => this.controlChanged(),
         started: (run) => this.controlStarted(run),
+        done: (result) => this.controlDone(result),
         say: (key, params) => this.t(key, params),
         hosts: () => this.store.get().controlHosts,
       },
@@ -1094,6 +1095,27 @@ export class DesktopApp {
       this.toast(this.t("control.toast", { test: run.test }), this.t("control.toastBody", { name: run.startedBy }), () => this.openSettings());
   }
 
+  private controlDone(result: ControlResult): void {
+    if (!Notification.isSupported()) return;
+    const title = this.t(result.status === "passed" ? "auto.passed" : result.status === "failed" ? "auto.failed" : "auto.unfinished", { test: result.test });
+    this.toast(title, result.note || this.t("auto.counts", { ...result.counts }), () => this.openTestResult());
+  }
+
+  /** The last result, in the XBPM the person signed in to. */
+  private openTestResult(): void {
+    const link = this.control.state().last?.link;
+    const authorize = this.client?.meta.authorization_endpoint;
+    if (link?.startsWith("/") && authorize) this.openLink(new URL(link, authorize).href);
+  }
+
+  private async startAuto(goal: string, where: string): Promise<void> {
+    const { controlHosts, controlPrograms } = this.store.get();
+    const target = testTarget(goal, where, controlHosts, controlPrograms);
+    if (!target) throw new AppError("control.where");
+    if ("refused" in target) throw new AppError("control.host", { host: target.refused });
+    await this.control.auto(goal, target);
+  }
+
   /** While a test runs the mascot is on the screen, on top of everything, and never on a picture of the screen. */
   private controlChanged(): void {
     const sign = this.control.state().run !== null;
@@ -1668,6 +1690,8 @@ export class DesktopApp {
     handle(CH.chatDelete, (id: string) => this.deleteChat(str(id, 36)));
     handle(CH.controlTurn, (on: unknown) => this.turnControl(on === true));
     handle(CH.controlStop, () => this.tryControl(() => this.control.stopRun()));
+    handle(CH.controlAuto, (goal: unknown, where: unknown) => this.tryControl(() => this.startAuto(str(goal, 4000).trim(), str(where, 1000))));
+    handle(CH.controlOpen, () => this.openTestResult());
     handle(CH.controlBrowser, () => this.tryControl(() => this.openTestBrowser()));
     handle(CH.controlReset, () =>
       this.tryControl(async () => {

@@ -707,3 +707,9 @@ select option, select optgroup { background-color: #fff; color: #10283a; }
 .fingerprint { font-size: 15px; letter-spacing: 0.06em; user-select: text; }
 @keyframes crystal-eye { 0%, 100% { transform: translateX(-4px); } 50% { transform: translateX(4px); } }
 @media (prefers-reduced-motion: reduce) { .crystal .eye { animation: none; } }
+
+/* --- testing what the person wrote --- */
+.auto-test { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; min-height: 0; }
+.auto-run { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.auto-run p { margin: 0; overflow-wrap: anywhere; }
+.auto-run progress { width: 100%; }

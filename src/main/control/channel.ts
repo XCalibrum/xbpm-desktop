@@ -1,11 +1,12 @@
 import { randomBytes } from "node:crypto";
 import type { TokenVault, XbpmClient } from "../client";
 import { AppError } from "../errors";
+import type { ControlResult } from "@shared/control";
 import { fingerprint, newKeys, sign, verify, type KeyPair } from "./keys";
 
 export type MachineStatus = "pending" | "approved" | "revoked";
 
-/** One step of a path, as XBPM hands it over. */
+/** One step of a path, as XBPM hands it over. The step `look` only shows the screen to AI, which chooses the next ones. */
 export interface StepCommand {
   run_id: string;
   token: string;
@@ -111,8 +112,13 @@ export class ControlChannel {
     return this.send("find", { run_id: c.run_id, token: c.token, title, elements }, false);
   }
 
-  report(c: StepCommand, outcome: object): Promise<{ go: boolean; again?: boolean; finished?: boolean }> {
+  report(c: StepCommand, outcome: object): Promise<{ go: boolean; again?: boolean; finished?: boolean; summary?: Omit<ControlResult, "test"> }> {
     return this.send("report", { run_id: c.run_id, token: c.token, ...outcome }, false);
+  }
+
+  /** What the person wants tested: AI plans the points and goes through them on this computer. */
+  auto(goal: string, target: { url: string } | { program: string }): Promise<{ go: boolean; run_id: string; link: string }> {
+    return this.send("auto", { goal, ...target }, false);
   }
 
   async stop(): Promise<void> {

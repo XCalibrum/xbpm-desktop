@@ -68,6 +68,8 @@ export const CH = {
   pilotActivity: "pilot:activity",
   controlTurn: "control:turn",
   controlStop: "control:stop",
+  controlAuto: "control:auto",
+  controlOpen: "control:open",
   controlHosts: "control:hosts",
   controlBrowser: "control:browser",
   controlReset: "control:reset",
@@ -100,6 +102,10 @@ export interface ControlBridge {
   turn(on: boolean): Promise<Result<null>>;
   /** Ends the running test and the ones waiting for this computer. */
   stop(): Promise<Result<null>>;
+  /** AI plans and runs a test of what the person wrote. `where` is a page or a program, empty when the request says it. */
+  auto(goal: string, where: string): Promise<Result<null>>;
+  /** Opens the result of the last test in XBPM. */
+  openLast(): Promise<void>;
   setHosts(hosts: string[]): Promise<void>;
   /** Opens the window of the test browser, so the person can sign in to the tested application. */
   openBrowser(): Promise<Result<null>>;

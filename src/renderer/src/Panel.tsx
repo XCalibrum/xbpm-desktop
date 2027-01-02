@@ -17,6 +17,7 @@ import {
   type TrackedRun,
 } from "@shared/types";
 import { AgentsView } from "./Agents";
+import { AutoTest } from "./AutoTest";
 import { AttachmentBar, filesOf, useAttachments } from "./Attachments";
 import { ClipTile, ClipView } from "./ClipQueue";
 import { extras } from "./extras";
@@ -37,6 +38,7 @@ type View =
   | { kind: "history" }
   | { kind: "agents" }
   | { kind: "pilot" }
+  | { kind: "test" }
   | { kind: "clip" };
 
 type Loaded =
@@ -774,6 +776,18 @@ export function Panel({
             <Icon name="remote" />
           </button>
         )}
+        {signedIn && bridge().control && state.features.tester && state.control && (
+          <button
+            type="button"
+            className={view.kind === "test" ? "icon pinned" : "icon"}
+            aria-pressed={view.kind === "test"}
+            aria-label={t("auto.open")}
+            title={t("auto.open")}
+            onClick={() => setView(view.kind === "test" ? { kind: "list" } : { kind: "test" })}
+          >
+            <Icon name="flask" />
+          </button>
+        )}
         {signedIn && (
           <button
             type="button"
@@ -843,6 +857,8 @@ export function Panel({
           t={t}
           onBack={() => setView({ kind: "list" })}
         />
+      ) : view.kind === "test" && state.control ? (
+        <AutoTest control={state.control} t={t} onBack={() => setView({ kind: "list" })} />
       ) : view.kind === "history" ? (
         <HistoryView
           state={state}
