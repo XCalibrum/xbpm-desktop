@@ -25,6 +25,7 @@ import { RunKnowledge } from "./RunKnowledge";
 import { Icon, IconButton } from "./Icons";
 import { NeuroOctopus } from "./NeuroOctopus";
 import { PilotView } from "./Pilot";
+import { forget, memoryFor, useRemembered } from "./remember";
 import { SeasonLayer } from "./Season";
 import type { Opening } from "./OctopusWindow";
 import type { TextKey } from "@shared/i18n";
@@ -291,7 +292,7 @@ function HistoryView({
   onBack: () => void;
 }) {
   const [entries, setEntries] = useState<HistoryEntry[] | null>(null);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useRemembered("history.query", "");
   const [open, setOpen] = useState<string | null>(null);
   const [copied, setCopied] = useState("");
   const off = state.settings.historyLimit <= 0;
@@ -495,15 +496,20 @@ export function Panel({
 }) {
   const t = useT(state.settings.lang);
   const signedIn = state.account !== null;
-  const [text, setText] = useState(opening.capture?.text ?? "");
+  memoryFor(state.account?.username ?? "");
+  // something brought in (a selection, a process to fill in, a run) wins over where the person left off
+  const brings = Boolean(opening.capture?.text || opening.capture?.processId || opening.capture?.files?.length);
+  const [text, setText] = useRemembered("text", "", opening.capture?.text || undefined);
   const fromSelection =
     Boolean(opening.capture?.fromSelection) && text === opening.capture?.text;
-  const [query, setQuery] = useState("");
-  const [view, setView] = useState<View>(
-    opening.runId ? { kind: "run", runId: opening.runId } : { kind: "list" },
+  const [query, setQuery] = useRemembered("query", "");
+  const [view, setView] = useRemembered<View>(
+    "view",
+    { kind: "list" },
+    opening.runId ? { kind: "run", runId: opening.runId } : brings ? { kind: "list" } : undefined,
   );
   const [loaded, setLoaded] = useState<Loaded>({ status: "loading" });
-  const [values, setValues] = useState<Record<string, unknown>>({});
+  const [values, setValues] = useRemembered<Record<string, unknown>>("values", {});
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
   const search = useRef<HTMLInputElement>(null);
@@ -598,6 +604,8 @@ export function Panel({
       return;
     }
     att.clear();
+    // sent: the next opening starts clean
+    forget("text", "query", "values", "view");
     if (process.show_result) {
       setView({ kind: "run", runId: r.value.id });
     } else {

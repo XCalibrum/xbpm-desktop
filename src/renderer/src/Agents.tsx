@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { BridgeError, ChatAgent } from "@shared/types";
 import { IconButton } from "./Icons";
 import { initial, tint } from "./Panel";
+import { useRemembered } from "./remember";
 import { bridge, errorText, type T } from "./bridge";
 
 type Loaded = { status: "loading" } | { status: "ready"; items: ChatAgent[]; total: number } | { status: "error"; error: BridgeError };
@@ -19,7 +20,7 @@ export function agentLine(agent: ChatAgent): string {
  * XBPM (searched there). Clicking an agent opens its chat window.
  */
 export function AgentsView({ t, onBack }: { t: T; onBack: () => void }) {
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useRemembered("agents.query", "");
   const [loaded, setLoaded] = useState<Loaded>({ status: "loading" });
   const [more, setMore] = useState(false);
   const [tick, setTick] = useState(0);

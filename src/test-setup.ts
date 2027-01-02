@@ -1,5 +1,10 @@
 import "@testing-library/jest-dom/vitest";
 import { configure } from "@testing-library/dom";
+import { afterEach } from "vitest";
+import { forgetAll } from "./renderer/src/remember";
+
+// what the panel remembers between openings must not travel from one test to the next
+afterEach(forgetAll);
 
 // the first render of a file is slow when all test files run at once
 configure({ asyncUtilTimeout: 3000 });

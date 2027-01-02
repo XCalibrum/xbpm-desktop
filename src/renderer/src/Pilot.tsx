@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type Re
 import type { TextKey } from "@shared/i18n";
 import type { AppState, BridgeError, Pilot, PilotAction, PilotActivity, PilotBrief, PilotElement } from "@shared/types";
 import { IconButton } from "./Icons";
+import { useRemembered } from "./remember";
 import { pilotStore, type PressEntry } from "./pilotStore";
 import { bridge, errorText, type T } from "./bridge";
 
@@ -358,7 +359,7 @@ function Remote({ id, t, lang, onBack }: { id: string; t: T; lang: string; onBac
 type Loaded = { status: "loading" } | { status: "ready"; items: PilotBrief[]; total: number } | { status: "error"; error: BridgeError };
 
 function PilotList({ t, onOpen, onBack }: { t: T; onOpen: (id: string) => void; onBack: () => void }) {
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useRemembered("pilot.query", "");
   const [loaded, setLoaded] = useState<Loaded>({ status: "loading" });
   const [more, setMore] = useState(false);
   const [tick, setTick] = useState(0);

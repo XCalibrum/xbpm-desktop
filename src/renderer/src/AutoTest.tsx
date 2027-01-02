@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { ControlRun, ControlState } from "@shared/control";
 import type { BridgeError } from "@shared/types";
 import { IconButton } from "./Icons";
+import { useRemembered } from "./remember";
 import { bridge, errorText, type T } from "./bridge";
 
 /** Where the running test is, in words. */
@@ -12,8 +13,8 @@ export function progressOf({ looking, ...run }: ControlRun, t: T): string {
 
 /** The person writes what should be tested. AI plans the points, goes through them here and saves everything in XBPM. */
 export function AutoTest({ control, t, onBack }: { control: ControlState; t: T; onBack: () => void }) {
-  const [goal, setGoal] = useState("");
-  const [where, setWhere] = useState("");
+  const [goal, setGoal] = useRemembered("test.goal", "");
+  const [where, setWhere] = useRemembered("test.where", "");
   const [busy, setBusy] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const [problem, setProblem] = useState<BridgeError | null>(null);
