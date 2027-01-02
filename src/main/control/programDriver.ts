@@ -49,7 +49,7 @@ const S = {
   automation: { fromHandleCached: 10, createCacheRequest: 20, putAutoSetFocus: 59, putConnectionTimeout: 61, putTransactionTimeout: 63 },
   cacheRequest: { addProperty: 3, putTreeScope: 7 },
   array: { length: 3, get: 4 },
-  element: { cachedValue: 13, patternAs: 14, cachedChildren: 19, type: 53, name: 55, enabled: 60, help: 63, password: 67, offscreen: 70, rect: 75 },
+  element: { cachedValue: 13, patternAs: 14, cachedChildren: 19, type: 53, name: 55, enabled: 60, help: 63, password: 67, hwnd: 68, currentRect: 43, offscreen: 70, rect: 75 },
   value: { set: 3, readOnly: 5 },
   expand: { expand: 3, collapse: 4 },
   text: { visible: 6 },
@@ -68,13 +68,13 @@ const PATTERN = {
   legacy: [10018, "828055AD-355B-4435-86D5-3B51C14A9B1B"],
 } as const;
 
-const PROP = { rect: 30001, type: 30003, name: 30005, enabled: 30010, help: 30013, password: 30019, offscreen: 30022, value: 30045, expanded: 30070, selected: 30079, toggle: 30086 } as const;
+const PROP = { rect: 30001, type: 30003, name: 30005, enabled: 30010, help: 30013, password: 30019, hwnd: 30020, offscreen: 30022, value: 30045, expanded: 30070, selected: 30079, toggle: 30086 } as const;
 
 const ROLE: Record<number, string> = {
   50000: "button", 50002: "checkbox", 50003: "select", 50004: "text field", 50005: "link", 50007: "option", 50011: "menuitem", 50013: "radio",
   50015: "slider", 50016: "spinner", 50019: "tab", 50024: "treeitem", 50029: "row", 50030: "text field", 50031: "button", 50035: "column",
 };
-const TYPE = { scrollBar: 50014, text: 50020, document: 50030, titleBar: 50037, thumb: 50027 } as const;
+const TYPE = { button: 50000, link: 50005, menuItem: 50011, scrollBar: 50014, text: 50020, document: 50030, titleBar: 50037, thumb: 50027 } as const;
 /** Kinds of places whose name tells where an element is. */
 const PLACE = new Set([50008, 50009, 50010, 50017, 50018, 50021, 50023, 50026, 50028, 50029, 50032, 50033, 50036, 50037]);
 
@@ -128,6 +128,14 @@ function native() {
     GetWindowRect: user.func("__stdcall", "GetWindowRect", "int", ["intptr_t", "void *"]),
     SetThreadDpiAwarenessContext: user.func("__stdcall", "SetThreadDpiAwarenessContext", "intptr_t", ["intptr_t"]),
     GetWindowDpiAwarenessContext: user.func("__stdcall", "GetWindowDpiAwarenessContext", "intptr_t", ["intptr_t"]),
+    GetClassNameW: user.func("__stdcall", "GetClassNameW", "int", ["intptr_t", "void *", "int"]),
+    GetForegroundWindow: user.func("__stdcall", "GetForegroundWindow", "intptr_t", []),
+    SetForegroundWindow: user.func("__stdcall", "SetForegroundWindow", "int", ["intptr_t"]),
+    GetLastInputInfo: user.func("__stdcall", "GetLastInputInfo", "int", ["void *"]),
+    GetAncestor: user.func("__stdcall", "GetAncestor", "intptr_t", ["intptr_t", "uint32"]),
+    SetWindowPos: user.func("__stdcall", "SetWindowPos", "int", ["intptr_t", "intptr_t", "int", "int", "int", "int", "uint32"]),
+    PostMessageW: user.func("__stdcall", "PostMessageW", "int", ["intptr_t", "uint32", "intptr_t", "intptr_t"]),
+    ScreenToClient: user.func("__stdcall", "ScreenToClient", "int", ["intptr_t", "void *"]),
     PrintWindow: user.func("__stdcall", "PrintWindow", "int", ["intptr_t", "intptr_t", "uint32"]),
     GetDC: user.func("__stdcall", "GetDC", "intptr_t", ["intptr_t"]),
     ReleaseDC: user.func("__stdcall", "ReleaseDC", "int", ["intptr_t", "intptr_t"]),
@@ -166,13 +174,17 @@ export class ProgramDriver {
   private readonly request: unknown;
   private sessions: Session[] = [];
   /**
-   * Number of windows from before a dialog that silenced the program. Until it is closed the program must be left
+   * Windows that appeared with a dialog that silenced the program. Until they are closed the program must be left
    * alone: every question waits in vain, and Windows itself has crashed on them.
    */
-  private silent: number | null = null;
+  private silent: number[] = [];
+  /** The window the person had in front before the last action, and when they last touched the mouse or keyboard. */
+  private front: { hwnd: number; input: number } | null = null;
+  /** A window lifted above the others for a double click. */
+  private lifted = 0;
   /** What the last look kept alive, and the element behind every entry of its list. */
   private held: unknown[] = [];
-  private shown: { el: unknown; type: number; password: boolean; enabled: boolean }[] = [];
+  private shown: { el: unknown; hwnd: number; type: number; password: boolean; enabled: boolean }[] = [];
   /** Password fields on the screen, painted over on pictures. */
   private secrets: { hwnd: number; box: [number, number, number, number] }[] = [];
 
@@ -404,13 +416,37 @@ export class ProgramDriver {
   }
 
   private isSilent(windows: number[]): boolean {
-    if (this.silent !== null && windows.length <= this.silent) this.silent = null;
-    return this.silent !== null;
+    this.silent = this.silent.filter((h) => windows.includes(h));
+    return this.silent.length > 0;
+  }
+
+  private lastInput(): number {
+    const b = Buffer.alloc(8);
+    b.writeUInt32LE(8, 0);
+    return this.n.GetLastInputInfo(b) ? b.readUInt32LE(4) : 0;
+  }
+
+  /** Above everything or back among the others, never active. */
+  private lift(hwnd: number, up: boolean): void {
+    const [TOPMOST, NOT_TOPMOST, NO_SIZE_MOVE_ACTIVATE] = [-1, -2, 0x0013];
+    this.n.SetWindowPos(hwnd, up ? TOPMOST : NOT_TOPMOST, 0, 0, 0, 0, NO_SIZE_MOVE_ACTIVATE);
+    this.lifted = up ? hwnd : 0;
+  }
+
+  /**
+   * When nobody has touched the computer for a few minutes Windows lets a program come to the front by itself, for
+   * example after its dialog is closed. The person gets their window back, unless they have chosen this one themselves.
+   */
+  private giveBack(windows: number[]): void {
+    if (this.lifted) this.lift(this.lifted, false);
+    if (!this.front || !windows.includes(Number(this.n.GetForegroundWindow()))) return;
+    if (this.front.input === this.lastInput()) this.n.SetForegroundWindow(this.front.hwnd);
   }
 
   /** What the windows show now, null when the program has none. */
   look(): ProgramView | null {
     const windows = this.windows();
+    this.giveBack(windows);
     if (this.isSilent(windows)) throw new Error("the program waits for a dialog");
     this.forget();
     if (!windows.length) return null;
@@ -429,7 +465,7 @@ export class ProgramDriver {
       const title = this.titleOf(hwnd);
       if (title) lines.push(`[window] ${title}`);
       // a window behind an open dialog cannot be used, it can only be read
-      this.walk(hwnd, root, title, this.n.IsWindowEnabled(hwnd) !== 0, count, lines, elements);
+      this.walk(hwnd, hwnd, root, title, this.n.IsWindowEnabled(hwnd) !== 0, count, lines, elements);
     }
     if (!read) throw new Error("the program does not answer");
     const fields = elements.filter((e) => e.state).map((e) => `${e.role} "${e.name}": ${e.state}`);
@@ -437,10 +473,13 @@ export class ProgramDriver {
     return { title: this.titleOf(this.main(windows)), text, elements };
   }
 
-  private walk(hwnd: number, el: unknown, near: string, usable: boolean, count: { nodes: number }, lines: string[], elements: ElementInfo[]): void {
+  /** `hwnd` is the whole window, `parent` the nearest window an element lies in (every control of Windows Forms is one). */
+  private walk(hwnd: number, parent: number, el: unknown, near: string, usable: boolean, count: { nodes: number }, lines: string[], elements: ElementInfo[]): void {
     if (++count.nodes > MAX_NODES) return;
     const type = this.int(el, S.element.type);
     if (type === TYPE.scrollBar || type === TYPE.thumb) return;
+    const handle = Buffer.alloc(8);
+    const own = this.call(el, S.element.hwnd, this.P.buf, handle) === 0 ? Number(handle.readBigInt64LE(0)) || parent : parent;
     const name = clean(this.string(el, S.element.name));
     const rect = Buffer.alloc(16);
     this.call(el, S.element.rect, this.P.buf, rect);
@@ -459,7 +498,7 @@ export class ProgramDriver {
       if (value && clean(value) !== name) lines.push(value.slice(0, 6_000));
       if (role && usable && elements.length < MAX_ELEMENTS) {
         const enabled = this.int(el, S.element.enabled) !== 0;
-        this.shown.push({ el, type, password, enabled });
+        this.shown.push({ el, hwnd: own, type, password, enabled });
         elements.push({
           role: password ? "password field" : role,
           name: (name || clean(this.string(el, S.element.help))).slice(0, 120),
@@ -476,7 +515,7 @@ export class ProgramDriver {
       const child = this.out(children, S.array.get, this.P.intOut, i);
       if (!child) continue;
       this.held.push(child);
-      this.walk(hwnd, child, inside, usable, count, lines, elements);
+      this.walk(hwnd, own, child, inside, usable, count, lines, elements);
     }
     this.release(children);
   }
@@ -513,12 +552,71 @@ export class ProgramDriver {
     );
   }
 
+  private classOf(hwnd: number): string {
+    const b = Buffer.alloc(512);
+    const length = this.n.GetClassNameW(hwnd, b, 256) as number;
+    return b.toString("utf16le", 0, length * 2);
+  }
+
+  /**
+   * A click sent as a message to the window of the tested program. Windows Forms answers a press through UI Automation
+   * only after the dialog it opened is closed, a message does not wait. The real mouse does not move. False when it
+   * cannot be done this way.
+   */
+  private message(found: { el: unknown; hwnd: number; type: number }, double: boolean): boolean {
+    const { el, type } = found;
+    let { hwnd } = found;
+    if (!hwnd || !this.classOf(hwnd).startsWith("WindowsForms")) return false;
+    const BM_CLICK = 0x00f5;
+    if (type === TYPE.button && !double && /\.button\./i.test(this.classOf(hwnd))) return this.n.PostMessageW(hwnd, BM_CLICK, 0, 0) !== 0;
+    if (!double && type !== TYPE.menuItem && type !== TYPE.link && type !== TYPE.button) return false;
+    const rect = Buffer.alloc(16);
+    if (this.call(el, S.element.currentRect, this.P.buf, rect) !== 0) return false;
+    const [l, t, r, b] = [0, 4, 8, 12].map((i) => rect.readInt32LE(i)) as [number, number, number, number];
+    if (r <= l || b <= t) return false;
+    const [x, y] = [(l + r) / 2, (t + b) / 2];
+    const holds = (h: number) => {
+      const box = this.rectOf(h);
+      return x >= box[0] && x < box[2] && y >= box[1] && y < box[3];
+    };
+    if (!holds(hwnd)) {
+      // an open menu is a window of its own, above the one its entries are listed in
+      const menu = type === TYPE.menuItem ? this.windows().find(holds) : undefined;
+      if (!menu || !this.classOf(menu).startsWith("WindowsForms")) return false;
+      hwnd = menu;
+    }
+    const real = this.rectOf(hwnd);
+    // the program counts in its own pixels, which differ on a scaled screen
+    const context = this.n.SetThreadDpiAwarenessContext(this.n.GetWindowDpiAwarenessContext(hwnd));
+    try {
+      const drawn = this.rectOf(hwnd);
+      const scale = (real[2] - real[0]) / Math.max(1, drawn[2] - drawn[0]);
+      const point = Buffer.alloc(8);
+      point.writeInt32LE(Math.round(drawn[0] + (x - real[0]) / scale), 0);
+      point.writeInt32LE(Math.round(drawn[1] + (y - real[1]) / scale), 4);
+      if (!this.n.ScreenToClient(hwnd, point)) return false;
+      const place = ((point.readInt32LE(4) & 0xffff) << 16) | (point.readInt32LE(0) & 0xffff);
+      const [DOWN, UP, DOUBLE, LEFT] = [0x0201, 0x0202, 0x0203, 1];
+      if (double) {
+        // lists take a double click only when nothing covers them
+        const ROOT = 2;
+        this.lift(Number(this.n.GetAncestor(hwnd, ROOT)), true);
+      }
+      const events = double ? [DOWN, UP, DOUBLE, UP] : [DOWN, UP];
+      return events.every((m) => this.n.PostMessageW(hwnd, m, m === UP ? 0 : LEFT, place) !== 0);
+    } finally {
+      this.n.SetThreadDpiAwarenessContext(context);
+    }
+  }
+
   /** Acts on an element of the last look. */
   act(i: number, action: ProgramAct, value = ""): ActResult {
     const found = this.shown[i];
     if (!found) return "gone";
     const { el, type } = found;
-    const before = this.windows().length;
+    const before = this.windows();
+    const front = Number(this.n.GetForegroundWindow());
+    this.front = front && !before.includes(front) ? { hwnd: front, input: this.lastInput() } : null;
     if (action === "type" && found.password) return "password";
     if (!found.enabled) return "disabled";
     this.pattern(el, "scrollItem", (p) => this.call(p, 3, this.P.none));
@@ -527,9 +625,8 @@ export class ProgramDriver {
       if (hr === null) return null;
       // a button that opens a dialog may answer only after the dialog is closed, one that closes its window never
       if (hr === TIMED_OUT) {
-        if (this.windows().length <= before) return "ok";
-        this.silent = before;
-        return "waiting";
+        this.silent = this.windows().filter((h) => !before.includes(h));
+        return this.silent.length ? "waiting" : "ok";
       }
       if (hr >= 0 || hr === NOT_AVAILABLE) return "ok";
       return hr === NOT_ENABLED ? "disabled" : null;
@@ -549,6 +646,7 @@ export class ProgramDriver {
     if (action === "expand") return plain("expand", S.expand.expand) ?? plain("legacy", 4) ?? "unsupported";
     if (action === "collapse") return plain("expand", S.expand.collapse) ?? "unsupported";
     // what a double click does: opens the entry
+    if (action === "open" && this.message(found, true)) return "ok";
     if (action === "open") return plain("legacy", 4) ?? plain("invoke") ?? "unsupported";
 
     const [MENU_ITEM, SELECT] = [50011, 50003];
@@ -559,6 +657,7 @@ export class ProgramDriver {
       const result = plain("expand", expanded === 1 ? S.expand.collapse : S.expand.expand);
       if (result) return result;
     }
+    if (this.message(found, false)) return "ok";
     const order: (keyof typeof PATTERN)[] = ROLE[type] === "button" || ROLE[type] === "link" ? ["invoke", "toggle"] : ["toggle", "selectionItem", "invoke"];
     for (const which of order) {
       const result = plain(which);
@@ -677,6 +776,6 @@ export class ProgramDriver {
       }
     }
     this.sessions = [];
-    this.silent = null;
+    this.silent = [];
   }
 }

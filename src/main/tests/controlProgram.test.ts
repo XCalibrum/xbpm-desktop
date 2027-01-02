@@ -98,12 +98,29 @@ describe.skipIf(process.env.XBPM_UIA !== "1" || !existsSync(CSC))("test programs
     expect(await step("key", "", "Ctrl+S")).toMatchObject({ result: "blocked", note: "control.note.programByHand" });
   }, 90_000);
 
-  it("uses menus, and names a dialog that silences the program", async () => {
+  it("uses menus and dialogs of Windows Forms without the focus", async () => {
+    const ours = () => testPids().includes(frontPid());
+    const text = async () => (await step("expect")).page?.text ?? "";
     expect(await step("click", "Plik > Wyczyść")).toMatchObject({ result: "ok" });
-    expect((await step("expect")).page!.text).toContain("Wyczyszczono");
-    expect(await step("click", "Usuń")).toMatchObject({ result: "ok" });
+    expect(await text()).toContain("Wyczyszczono");
+    for (const [action, target, shown] of [
+      ["click", "Usuń", "Usunąć fakturę?"],
+      ["click", "Plik > Archiwum", "Archiwum faktur"],
+      ["double_click", "FV/2/2026", "Podgląd FV/2/2026"],
+    ] as const) {
+      expect(await step(action, target), target).toMatchObject({ result: "ok" });
+      expect(await text()).toContain(shown);
+      expect(ours(), target).toBe(false);
+      expect(await step("click", "Tak, usuń")).toMatchObject({ result: "ok" });
+      expect(await text()).not.toContain("Potwierdzenie");
+    }
+    expect(ours()).toBe(false);
+  }, 60_000);
+
+  it("names a dialog that silences the program", async () => {
+    expect(await step("click", "Blokada")).toMatchObject({ result: "ok" });
     expect(await step("expect")).toEqual({ result: "blocked", note: "control.note.programDialog", shot: "jpeg" });
-  }, 90_000);
+  }, 60_000);
 
   it("ends the silent program and works with a dialog of another one", async () => {
     await programs.reset();

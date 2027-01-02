@@ -80,8 +80,10 @@ compares the fingerprint and approves the computer, and only then it gets work.
   program, without the mouse, the keyboard or the focus. Only programs from your list start (empty at first, no command
   line, PowerShell or system tools), only windows opened by the test are seen, and only processes started by the test are
   ended. Password fields are never filled and are painted over on pictures.
-- Keys, hover and right click are not done in programs. Windows Forms programs that open a question window cannot be read
-  until it is closed, so such a point is blocked with a picture.
+- In Windows Forms programs buttons, menu entries, links and double clicks go as messages to the window of the tested
+  program, because such a program answers UI Automation only after the dialog it opened is closed. The real mouse does not
+  move. For a double click the window is lifted above the others for a moment, without becoming active.
+- Keys, hover and right click are not done in programs.
 - Every call is signed (Ed25519), every answer is checked with the remembered key of XBPM. The private key is encrypted by
   the system, like the session.
 - While a test runs the mascot is on the screen with a crystal ball and a stop button, also when it is hidden in Settings.
