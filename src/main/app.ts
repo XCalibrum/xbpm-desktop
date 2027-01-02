@@ -24,7 +24,7 @@ import {
 } from "electron";
 import { label } from "@shared/accelerator";
 import { isExcluded } from "@shared/apps";
-import { cleanHosts, cleanPrograms, programKey, testTarget, type ControlProgram, type ControlResult, type ControlRun } from "@shared/control";
+import { cleanHosts, cleanPrograms, programKey, testTarget, type ControlProgram, type ControlResult, type ControlRun, type RecordCommand } from "@shared/control";
 import { CH, type PickedFile, type SettingsPatch, type UploadRequest } from "@shared/bridge";
 import { isLang, matchLang, systemLang, translate, type TextKey } from "@shared/i18n";
 import {
@@ -73,7 +73,8 @@ import { MouseHook } from "./mouse";
 import { TestBrowser } from "./control/browser";
 import { ControlChannel } from "./control/channel";
 import { Control, statusOf } from "./control/control";
-import { programFromFile, storePrograms } from "./control/installed";
+import { Recorder } from "./control/recorder";
+import { installedPrograms, programFromFile } from "./control/installed";
 import { TestMachine } from "./control/machine";
 import { TestPrograms } from "./control/programs";
 import { programProcess } from "./control/programProcess";
@@ -186,6 +187,8 @@ export class DesktopApp {
   private readonly controlVault: SystemVault;
   private readonly testBrowser: TestBrowser;
   private readonly control: Control;
+  private readonly recorder: Recorder;
+  private wasRecording = false;
   /** The mascot is forced on the screen because a test is running. */
   private controlSign = false;
   private readonly updates = new Updates(() => this.broadcast());
@@ -223,10 +226,20 @@ export class DesktopApp {
         changed: () => this.controlChanged(),
         started: (run) => this.controlStarted(run),
         done: (result) => this.controlDone(result),
+        acting: (on) => this.acting(on),
         say: (key, params) => this.t(key, params),
         hosts: () => this.store.get().controlHosts,
+        recording: () => this.recorder.active,
       },
     );
+    this.recorder = new Recorder({
+      browser: this.testBrowser,
+      driver: programProcess,
+      programs: () => this.store.get().controlPrograms,
+      hosts: () => this.store.get().controlHosts,
+      pointName: (n) => this.t("record.pointName", { n }),
+      changed: () => this.recordingChanged(),
+    });
     this.history = new History(join(data, "history.json"), () => this.store.get().historyLimit);
     this.tracker = new RunTracker(() => this.client, {
       changed: () => this.broadcast(),
@@ -282,6 +295,10 @@ export class DesktopApp {
       void this.refreshAccount();
       this.watchTasks();
       if (this.store.get().control) this.control.resume();
+      // after the start is over, so it does not slow the octopus down
+      setTimeout(() => {
+        if (!this.quitting && !this.settingsWin) this.createSettings();
+      }, 3_000);
     }
     // after sleep the computer missed the polls: ask right away
     powerMonitor.on("resume", () => this.tasks.pollNow());
@@ -290,6 +307,7 @@ export class DesktopApp {
 
   shutdown(): void {
     this.quitting = true;
+    void this.recorder.discard();
     void this.control.stop();
     this.tracker.dispose();
     this.tasks.dispose();
@@ -367,7 +385,9 @@ export class DesktopApp {
     });
     win.setAlwaysOnTop(true, "floating");
     win.on("blur", () => {
-      if (this.mode === "panel" && !this.drag && !this.pinned && !this.dialogOpen) this.closePanel();
+      // while recording nothing holds the panel on the screen, also not the pin: the program under it is being used
+      const held = !this.recorder.active && (this.pinned || this.store.get().panelPinned || this.steppingRun());
+      if (this.mode === "panel" && !this.drag && !held && !this.dialogOpen) this.closePanel();
     });
     win.on("close", (e) => {
       if (!this.quitting) {
@@ -382,17 +402,25 @@ export class DesktopApp {
   openSettings(): void {
     // the administrator may have turned something on since (a tab can depend on it)
     if (this.client) void this.refreshFeatures(this.client, true).catch(() => {});
-    if (this.settingsWin && !this.settingsWin.isDestroyed()) {
-      this.settingsWin.show();
-      this.settingsWin.focus();
-      return;
-    }
+    const ready = this.settingsWin && !this.settingsWin.isDestroyed() ? this.settingsWin : null;
+    const win = ready ?? this.createSettings();
+    // a window still loading shows its background at once, the click is answered right away
+    win.show();
+    win.focus();
+  }
+
+  /**
+   * The settings window, not shown yet. It is made ahead of time and only hidden when closed, so opening it (also with
+   * the desktop icon while the app runs) does not wait for a new page.
+   */
+  private createSettings(): BrowserWindow {
     const win = new BrowserWindow({
       width: 800,
       height: 580,
       minWidth: 640,
       minHeight: 460,
       show: false,
+      backgroundColor: settingsOverlay().color,
       autoHideMenuBar: true,
       title: `${this.t("app.name")}: ${this.t("settings.title")}`,
       icon: this.icon(),
@@ -410,14 +438,21 @@ export class DesktopApp {
     win.setIcon(this.icon());
     // the task bar button takes its icon from these details; without them a dev run shows electron.exe's logo
     if (process.platform === "win32") win.setAppDetails({ appId: appId(), appIconPath: this.icon(), appIconIndex: 0 });
-    win.once("ready-to-show", () => win.show());
-    win.on("closed", () => {
-      this.settingsWin = null;
+    win.on("close", (e) => {
+      if (this.quitting) return;
+      e.preventDefault();
+      win.hide();
       // the recording field may have paused the shortcut
       this.applyShortcut(this.store.get().shortcut);
+      // the next opening starts on a fresh page, loaded while nobody waits
+      win.webContents.reload();
+    });
+    win.on("closed", () => {
+      this.settingsWin = null;
     });
     this.load(win, "settings");
     this.settingsWin = win;
+    return win;
   }
 
   /** What the administrator turned on for this app. Nothing until XBPM says so. */
@@ -439,7 +474,7 @@ export class DesktopApp {
       existing.focus();
       return;
     }
-    this.closePanel();
+    this.makeWay();
     const win = new BrowserWindow({
       width: 820,
       height: 760,
@@ -487,7 +522,7 @@ export class DesktopApp {
       if (id) existing.webContents.send(CH.showTaskEvent, id);
       return;
     }
-    this.closePanel();
+    this.makeWay();
     const win = new BrowserWindow({
       width: 900,
       height: 720,
@@ -530,17 +565,43 @@ export class DesktopApp {
     if (capture) this.octo.webContents.send(CH.captureEvent, capture);
     this.octo.show();
     this.octo.focus();
+    if (this.recorder.active) this.roomForRecording();
+  }
+
+  /** A recording starts: the panel and the mascot leave the screen. One that ends by itself brings the panel back. */
+  private recordingChanged(): void {
+    const on = this.recorder.active;
+    if (on !== this.wasRecording && !this.octo.isDestroyed()) {
+      this.wasRecording = on;
+      if (on) {
+        this.closePanel();
+        if (Notification.isSupported()) this.toast(this.t("record.hidden"), this.t("record.hiddenHelp", { shortcut: this.shortcutLabel() }), () => this.showPanel(null, "octopus"));
+      } else if (this.mode !== "panel") this.showPanel(null, "octopus");
+    }
+    this.broadcast();
+  }
+
+  /** While a step is done here the mouse goes through the app's own window, so it is never in the way of a click. */
+  private acting(on: boolean): void {
+    if (!this.octo.isDestroyed()) this.octo.setIgnoreMouseEvents(on);
+  }
+
+  /** Another window of the app opens: the panel goes away, unless the person pinned it. */
+  private makeWay(): void {
+    if (!this.store.get().panelPinned) this.closePanel();
   }
 
   closePanel(): void {
+    // a recording has the screen to itself, not even the mascot stays on it
+    const leave = this.recorder.active || !this.store.get().showOctopus;
     if (this.mode !== "panel") {
-      if (!this.store.get().showOctopus) this.octo.hide();
+      if (leave) this.octo.hide();
       return;
     }
     this.pinned = false;
     const p = this.idlePoint();
     this.setMode("idle", { ...p, ...this.idleSize() });
-    if (!this.store.get().showOctopus) this.octo.hide();
+    if (leave) this.octo.hide();
   }
 
   /** Remembers the last foreign window in front, so a click on the octopus can still read its selection. */
@@ -577,6 +638,8 @@ export class DesktopApp {
       return;
     }
     this.hideBubble();
+    // while recording the shortcut only shows the steps, no key is sent to the recorded program
+    if (this.recorder.active) return this.showPanel(null, "octopus");
     this.source = this.keyboard?.foreground() ?? null;
     const text = this.source ? await this.copyFrom(this.source) : "";
     this.showPanel({ text, fromSelection: Boolean(text), editable: "unknown" }, "cursor");
@@ -635,6 +698,8 @@ export class DesktopApp {
   }
 
   private async onGesture(g: Gesture): Promise<void> {
+    // while recording, marking text is part of the recording, not a request for a process. A test marks text itself.
+    if (this.recorder.active || this.control.state().run) return;
     const kb = this.keyboard;
     if (!kb) return;
     const seq = ++this.gestureSeq;
@@ -837,6 +902,7 @@ export class DesktopApp {
     this.tray.setContextMenu(
       Menu.buildFromTemplate([
         { label: this.t("tray.open"), click: () => this.showPanel(null, "octopus") },
+        ...(this.control.state().run?.waiting ? [{ label: this.t("control.next"), click: () => this.control.next() }] : []),
         ...(this.control.state().run
           ? [{ label: this.t("control.stopTest", { test: this.control.state().run!.test }), click: () => void this.tryControl(() => this.control.stopRun()) }]
           : []),
@@ -1050,6 +1116,7 @@ export class DesktopApp {
 
   private async signOut(): Promise<void> {
     // while the tokens still work, so XBPM hears that the test was ended
+    await this.recorder.discard();
     await this.control.stop();
     const client = this.client;
     this.client = null;
@@ -1088,10 +1155,9 @@ export class DesktopApp {
     }
   }
 
-  private async tryControl(job: () => Promise<void>): Promise<Result<null>> {
+  private async tryControl<T = null>(job: () => Promise<T | void>): Promise<Result<T>> {
     try {
-      await job();
-      return ok(null);
+      return ok(((await job()) ?? null) as T);
     } catch (err) {
       return fail(err);
     } finally {
@@ -1112,7 +1178,70 @@ export class DesktopApp {
 
   /** The last result, in the XBPM the person signed in to. */
   private openTestResult(): void {
-    const link = this.control.state().last?.link;
+    this.openXbpm(this.control.state().last?.link);
+  }
+
+  /** A path the person records by hand. */
+  private async record(command: RecordCommand): Promise<void> {
+    const r = this.recorder;
+    const n = (v: unknown) => (Number.isInteger(v) ? (v as number) : -1);
+    const text = (v: unknown, max = 1000) => (typeof v === "string" ? v.slice(0, max) : "");
+    const c = command as unknown as Record<string, unknown>;
+    switch (command?.do) {
+      case "web":
+      case "program": {
+        const { run } = this.control.state();
+        if (run) throw new AppError("control.busy");
+        if (command.do === "program") {
+          return r.startProgram(text(c.name));
+        }
+        const target = testTarget("", text(c.address), this.store.get().controlHosts, []);
+        if (target && "refused" in target) throw new AppError("control.host", { host: target.refused });
+        if (!target || !("url" in target)) throw new AppError("control.where");
+        return r.startWeb(target.url, c.fresh === true);
+      }
+      case "stop":
+        return r.stop();
+      case "discard":
+        return r.discard();
+      case "point":
+        return r.newPoint();
+      case "pick":
+        return r.pick();
+      case "check":
+        return r.check(text(c.text));
+      case "remove":
+        return r.remove(n(c.point), n(c.id));
+      case "removePoint":
+        return r.removePoint(n(c.point));
+      case "rename":
+        return r.rename(n(c.point), text(c.title, 200));
+      case "value":
+        return r.edit(n(c.point), n(c.id), { value: text(c.value) });
+      case "secret":
+        return r.edit(n(c.point), n(c.id), { secret: c.secret === true });
+      case "send": {
+        await r.stop();
+        const payload = r.payload(text(c.name, 120), text(c.testId, 36));
+        if (!payload.name && !payload.test_id) throw new AppError("control.recordName");
+        const made = await this.control.record(payload);
+        return r.done(made.link, made.added);
+      }
+      case "open":
+        return this.openXbpm(r.view()?.sent?.link);
+    }
+  }
+
+  /** The list of steps and the buttons under it need height, the panel takes what the screen gives. */
+  private roomForRecording(): void {
+    if (this.mode !== "panel") return;
+    const b = this.octo.getBounds();
+    const work = screen.getDisplayMatching(b).workArea;
+    const size = { width: b.width, height: Math.max(b.height, Math.min(760, work.height - 24)) };
+    this.octo.setBounds({ ...clampPoint(b, size, work), ...size });
+  }
+
+  private openXbpm(link: string | undefined): void {
     const authorize = this.client?.meta.authorization_endpoint;
     if (link?.startsWith("/") && authorize) this.openLink(new URL(link, authorize).href);
   }
@@ -1123,6 +1252,12 @@ export class DesktopApp {
     if (!target) throw new AppError("control.where");
     if ("refused" in target) throw new AppError("control.host", { host: target.refused });
     await this.control.auto(goal, target);
+  }
+
+  /** A test the person leads step by step: the panel with „next step” stays while they look at the tested program. */
+  private steppingRun(): boolean {
+    const { stepping, pace, run } = this.control.state();
+    return Boolean((stepping || pace) && run);
   }
 
   /** While a test runs the mascot is on the screen, on top of everything, and never on a picture of the screen. */
@@ -1562,7 +1697,7 @@ export class DesktopApp {
       tasks: { status: this.tasks.status, count: this.tasks.list().length, stamp: this.tasks.list().map((t) => t.id).join(",") },
       features: this.features(),
       clipQueue: this.clipQueue?.state() ?? null,
-      control: { ...this.control.state(), enabled: this.store.get().control, hosts: this.store.get().controlHosts, programs: this.store.get().controlPrograms },
+      control: { ...this.control.state(), recording: this.recorder.view(), enabled: this.store.get().control, hosts: this.store.get().controlHosts, programs: this.store.get().controlPrograms },
     };
   }
 
@@ -1624,6 +1759,7 @@ export class DesktopApp {
       }
       if (typeof patch?.autostart === "boolean") clean.autostart = patch.autostart;
       if (typeof patch?.showOctopus === "boolean") clean.showOctopus = patch.showOctopus;
+      if (typeof patch?.panelPinned === "boolean") clean.panelPinned = patch.panelPinned;
       if (TRIGGERS.includes(patch?.trigger as Trigger)) clean.trigger = patch.trigger;
       // the store keeps it in range
       if (Number.isFinite(patch?.bubbleSize)) clean.bubbleSize = patch.bubbleSize;
@@ -1699,9 +1835,21 @@ export class DesktopApp {
     );
     handle(CH.chatDelete, (id: string) => this.deleteChat(str(id, 36)));
     handle(CH.controlTurn, (on: unknown) => this.turnControl(on === true));
+    handle(CH.controlStepping, (on: unknown) => this.control.setStepping(on === true));
+    handle(CH.controlNext, () => this.control.next());
+    handle(CH.controlPace, (seconds: unknown) => this.control.setPace(Number(seconds)));
+    handle(CH.controlRemark, (text: unknown) => this.tryControl(() => this.control.remark(str(text, 1000))));
     handle(CH.controlStop, () => this.tryControl(() => this.control.stopRun()));
     handle(CH.controlAuto, (goal: unknown, where: unknown) => this.tryControl(() => this.startAuto(str(goal, 4000).trim(), str(where, 1000))));
     handle(CH.controlOpen, () => this.openTestResult());
+    handle(CH.controlTests, () => this.tryControl(() => this.control.tests()));
+    handle(CH.controlStart, (target: unknown) =>
+      this.tryControl(() => {
+        const o = (target ?? {}) as { test_id?: unknown; suite_id?: unknown };
+        return this.control.runSaved(o.suite_id ? { suite_id: str(o.suite_id, 36) } : { test_id: str(o.test_id, 36) });
+      }),
+    );
+    handle(CH.controlRecord, (command: unknown) => this.tryControl(() => this.record(command as RecordCommand)));
     handle(CH.controlBrowser, () => this.tryControl(() => this.openTestBrowser()));
     handle(CH.controlReset, () =>
       this.tryControl(async () => {
@@ -1716,9 +1864,9 @@ export class DesktopApp {
       this.broadcast();
     });
     handle(CH.controlProgramPick, () => this.tryControl(() => this.pickProgram()));
-    handle(CH.controlProgramApps, () => storePrograms());
-    handle(CH.controlProgramAdd, (id: unknown) =>
-      this.tryControl(async () => this.allowProgram((await storePrograms()).find((p) => p.app === id) ?? null)),
+    handle(CH.controlProgramApps, () => installedPrograms());
+    handle(CH.controlProgramAdd, (key: unknown) =>
+      this.tryControl(async () => this.allowProgram((await installedPrograms()).find((p) => programKey(p) === key) ?? null)),
     );
     handle(CH.controlProgramRemove, (key: unknown) => {
       this.store.update({ controlPrograms: this.store.get().controlPrograms.filter((p) => programKey(p) !== key) });
@@ -1781,7 +1929,7 @@ export class DesktopApp {
     });
     on(CH.closePanel, () => this.closePanel());
     on(CH.openSettings, () => {
-      this.closePanel();
+      this.makeWay();
       this.openSettings();
     });
     on(CH.dragStart, () => {
@@ -1798,7 +1946,8 @@ export class DesktopApp {
     });
     on(CH.drag, (dx: number, dy: number) => {
       if (!this.drag || !Number.isFinite(dx) || !Number.isFinite(dy)) return;
-      this.octo.setPosition(Math.round(this.drag.x + dx), Math.round(this.drag.y + dy));
+      // with the size each time: on a scaled screen Windows otherwise lets the window grow while it moves
+      this.octo.setBounds({ x: Math.round(this.drag.x + dx), y: Math.round(this.drag.y + dy), ...this.dragSize! });
     });
     on(CH.dragEnd, () => {
       if (!this.drag) return;
@@ -1807,7 +1956,7 @@ export class DesktopApp {
       if (this.mode === "idle") {
         const b = this.octo.getBounds();
         const p = clampPoint(b, this.idleSize(), screen.getDisplayMatching(b).workArea);
-        this.octo.setPosition(p.x, p.y);
+        this.octo.setBounds({ ...p, ...this.idleSize() });
         this.store.update({ position: p });
       }
     });

@@ -1,14 +1,17 @@
 import { findProgram, type ControlProgram } from "@shared/control";
 import { Blocked, type Ask, type StepOutcome } from "./browser";
 import type { StepCommand } from "./channel";
+import { isShape } from "./mouse";
 import { nameIn, sameName, type ElementInfo } from "./page";
 import type { Picture, ProgramAct, ProgramView } from "./programDriver";
 import type { Driver } from "./programProcess";
 
 const WINDOW_MS = 20_000;
+/** After this long without a new window the program is taken for one that was already open. */
+const ATTACH_MS = 1_500;
 const CHECKS = new Set(["expect", "wait_for"]);
-/** These need a real mouse or keyboard, which belong to the person. */
-const BY_HAND = new Set(["key", "hover", "right_click", "move_mouse"]);
+/** These need a real mouse or keyboard, which belong to the person. A movement of the mouse is asked for by name. */
+const BY_HAND = new Set(["key", "hover", "right_click"]);
 const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 export interface ProgramsOptions {
@@ -74,9 +77,12 @@ export class TestPrograms {
     if (program.path && !this.opts.exists(program.path)) throw new Blocked("control.note.programMissing", { name: program.name });
     this.check(turn);
     if (!(await this.d.launch({ path: program.path, app: program.app }).catch(() => false))) throw new Blocked("control.note.programStart", { name: program.name });
-    const end = Date.now() + (this.opts.windowMs ?? WINDOW_MS);
+    const window = this.opts.windowMs ?? WINDOW_MS;
+    const end = Date.now() + window;
+    const attach = Date.now() + Math.min(ATTACH_MS, window / 2);
     while (!(await this.d.isOpen())) {
       this.check(turn);
+      if (Date.now() > attach && (await this.d.attach())) return;
       if (Date.now() > end) throw new Blocked("control.note.programNoWindow", { name: program.name });
       await pause(250);
     }
@@ -132,8 +138,8 @@ export class TestPrograms {
     throw why ? new Blocked("", { why }) : new Blocked("control.note.programNotFound", { target });
   }
 
-  private async press(i: number, action: ProgramAct, target: string, value?: string): Promise<void> {
-    const result = await this.d.act(i, action, value).catch(() => {
+  private async press(i: number, action: ProgramAct, target: string, value?: string, secret = false): Promise<void> {
+    const result = await this.d.act(i, action, value, secret).catch(() => {
       throw this.silent();
     });
     if (result === "waiting") {
@@ -141,12 +147,27 @@ export class TestPrograms {
       return;
     }
     if (result === "password") throw new Blocked("control.note.programPassword");
+    if (result === "untyped") throw new Blocked("control.note.programUntyped", { target });
     if (result !== "ok") throw new Blocked(result === "disabled" ? "control.note.programDisabled" : "control.note.programCannot", { target });
   }
 
   private async act(c: StepCommand, ask: Ask, turn: number): Promise<void> {
     const { action, target, value } = c.step;
+    // Enter in a named field is the one key a path may press: it is how a message is sent
+    if (action === "key" && target && value.trim().toLocaleLowerCase() === "enter") {
+      const field = await this.locate({ ...c, step: { ...c.step, action: "type" } }, target, ask, turn);
+      const pressed = await this.d.enter(field).catch(() => "gone");
+      if (pressed !== "ok") throw new Blocked("control.note.programUntyped", { target });
+      return;
+    }
     if (BY_HAND.has(action)) throw new Blocked("control.note.programByHand");
+    if (action === "move_mouse") {
+      if (!isShape(value)) throw new Blocked("control.note.shape", { value: value.slice(0, 40) });
+      const over = target ? await this.locate(c, target, ask, turn) : null;
+      const moved = await this.d.move(over, value).catch(() => "gone");
+      if (moved !== "ok") throw new Blocked("control.note.programCannot", { target });
+      return;
+    }
     if (action === "select") {
       const list = await this.locate(c, target, ask, turn);
       const drops = this.seen[list]?.role === "select";
@@ -172,7 +193,15 @@ export class TestPrograms {
       }
       return;
     }
-    if (action === "type") return this.press(await this.locate(c, target, ask, turn), "type", target, value);
+    if (action === "type") {
+      const where = c.step.secret_where;
+      if (where) {
+        // a saved password goes only to the program it was recorded in
+        const meant = findProgram(where, this.opts.allowed());
+        if (!meant || meant.name !== this.name) throw new Blocked("control.note.secretPlace", { where });
+      }
+      return this.press(await this.locate(c, target, ask, turn), "type", target, value, Boolean(where));
+    }
     // „File > Save as” is a way through a menu
     const way = nameIn(target).split(/\s*(?:>|→|»)\s*/).filter(Boolean);
     for (const [n, part] of way.entries()) {
@@ -180,6 +209,22 @@ export class TestPrograms {
       const step = way.length > 1 ? { ...c, step: { ...c.step, target: part } } : c;
       await this.press(await this.locate(step, way.length > 1 ? part : target, ask, turn), last && action === "double_click" ? "open" : "click", part);
     }
+  }
+
+  private async read(c: StepCommand, ask: Ask, turn: number): Promise<string> {
+    const { target } = c.step;
+    const i = await this.locate(c, target, ask, turn);
+    const text = await this.d.read(i).catch(() => {
+      throw this.silent();
+    });
+    if (text === null) throw new Blocked("control.note.password");
+    if (!text) throw new Blocked("control.note.nothingToRead", { target });
+    return text;
+  }
+
+  /** Puts the program in front, for a person who watches. */
+  async show(): Promise<void> {
+    await this.driver?.show().catch(() => {});
   }
 
   private async shot(): Promise<string | undefined> {
@@ -202,12 +247,15 @@ export class TestPrograms {
         // a program that closed itself is also something a check can see
         const text = view?.text ?? `[window] ${say(new Blocked("control.note.programGone", { name: this.name }))}`;
         return { page: { url: this.name, title: view?.title ?? "", text }, shot: await this.shot() };
+      } else if (c.step.action === "read") {
+        const output = await this.read(c, ask, turn);
+        return { result: "ok", output, shot: await this.shot() };
       } else await this.act(c, ask, turn);
       // what the press did is on the picture, the next step finds out whether the program answers
       if (!this.waiting) await this.settle();
       return { result: "ok", shot: await this.shot() };
     } catch (err) {
-      const blocked = err instanceof Blocked ? err : new Blocked("control.note.programCannot", { target: c.step.target || c.step.value });
+      const blocked = err instanceof Blocked ? err : new Blocked("control.note.programCannot", { target: c.step.target || (c.step.secret_where ? "" : c.step.value) });
       return { result: "blocked", note: say(blocked), shot: this.driver ? await this.shot() : undefined };
     }
   }

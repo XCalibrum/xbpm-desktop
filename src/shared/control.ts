@@ -17,6 +17,14 @@ export interface ControlRun {
   stepOf: number;
   /** AI is looking at the screen and chooses what to do next. */
   looking?: boolean;
+  /** Step by step: this step is shown and waits for the person. */
+  waiting?: { action: string; target: string; correcting?: boolean; /** Slow run: seconds until it runs by itself. */ in?: number };
+}
+
+/** What XBPM did with a remark: whether the steps were changed, and why not when it could not. */
+export interface RemarkResult {
+  fixed: boolean;
+  why?: string;
 }
 
 /** How the last test on this computer ended. */
@@ -44,8 +52,14 @@ export interface ControlState {
   /** The last program a test wanted and was refused. */
   rejectedProgram: string | null;
   run: ControlRun | null;
+  /** A test waits before every step for the person. Until the app is closed. */
+  stepping?: boolean;
+  /** Seconds a test waits before every step, zero when it does not. Until the app is closed. */
+  pace?: number;
   /** Since the app was started. */
   last?: ControlResult | null;
+  /** A path the person records by hand, until it is sent or thrown away. */
+  recording?: Recording | null;
 }
 
 /** A program of this computer: a file (`path`) or a program from the Microsoft Store (`app`, its application id). */
@@ -177,3 +191,81 @@ export function testTarget(goal: string, where: string, hosts: string[], program
   if (plain.length + programs.length !== 1) return null;
   return programs[0] ? { program: programs[0].name } : { url: withScheme(plain[0]!) };
 }
+
+/** A saved test or suite of XBPM the person can run here. `urls` and `programs` are what its paths open. */
+export interface SavedItem {
+  id: string;
+  name: string;
+  urls: string[];
+  programs: string[];
+}
+
+export interface SavedTests {
+  tests: (SavedItem & { points: number; /** How the last run ended. */ last?: string | null })[];
+  suites: (SavedItem & { tests: number })[];
+  /** Tests this person may add recorded points to. An older Tester answers without them. */
+  editable?: { id: string; name: string }[];
+}
+
+export type SavedTarget = { test_id: string } | { suite_id: string };
+
+/** What the item opens that this computer does not allow. Nothing: it can run here. */
+export function notAllowed(item: SavedItem, hosts: string[], programs: ControlProgram[]): { hosts: string[]; programs: string[] } {
+  return {
+    hosts: [...new Set(item.urls.filter((u) => !hostAllowed(u, hosts)).map((u) => cleanHost(u) ?? u))],
+    programs: item.programs.filter((p) => !findProgram(p, programs)),
+  };
+}
+
+/** One recorded step, in the words of Tester. A `secret` value never leaves the main process except to XBPM. */
+export interface RecordedStep {
+  action: "open" | "click" | "double_click" | "right_click" | "type" | "key" | "select" | "expect";
+  target: string;
+  value: string;
+  expected: string;
+  secret?: boolean;
+  /** Host or program a secret belongs to. */
+  where?: string;
+}
+
+export interface Recording {
+  kind: "web" | "program";
+  /** Address or name of the program. */
+  place: string;
+  /** False: stopped, waits to be sent. */
+  on: boolean;
+  /** The next click in the page chooses what should be seen. */
+  picking: boolean;
+  /** `missing`: a password that still has to be typed here. Secret values are hidden. */
+  points: { title: string; steps: (RecordedStep & { id: number; missing?: boolean })[] }[];
+  /** The last field with sensitive data the person came to. */
+  sensitive: string;
+  /** Hosts the recording went to that a test could not open yet. */
+  hosts: string[];
+  /** Saved in XBPM: its address there. */
+  sent?: { link: string; added: number };
+}
+
+export interface RecordingPayload {
+  name: string;
+  test_id: string;
+  context: string;
+  points: { title: string; steps: RecordedStep[] }[];
+}
+
+/** What the person does with a recording, from the panel. */
+export type RecordCommand =
+  | { do: "web"; address: string; fresh: boolean }
+  | { do: "program"; name: string }
+  | { do: "stop" }
+  | { do: "discard" }
+  | { do: "point" }
+  | { do: "pick" }
+  | { do: "check"; text: string }
+  | { do: "remove"; point: number; id: number }
+  | { do: "removePoint"; point: number }
+  | { do: "rename"; point: number; title: string }
+  | { do: "value"; point: number; id: number; value: string }
+  | { do: "secret"; point: number; id: number; secret: boolean }
+  | { do: "send"; name: string; testId: string }
+  | { do: "open" };

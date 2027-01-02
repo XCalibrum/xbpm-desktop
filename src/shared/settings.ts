@@ -17,6 +17,7 @@ export function defaults(lang: Lang): Settings {
     position: null,
     recent: [],
     showOctopus: true,
+    panelPinned: false,
     trigger: "selection",
     bubbleSize: BUBBLE_SIZE.normal,
     octopusSize: OCTOPUS_SIZE.normal,
@@ -54,6 +55,7 @@ export function sanitize(raw: unknown, fallback: Settings): Settings {
       ? o.recent.filter((x): x is string => typeof x === "string" && x.length <= 36).slice(0, MAX_RECENT)
       : fallback.recent,
     showOctopus: typeof o.showOctopus === "boolean" ? o.showOctopus : fallback.showOctopus,
+    panelPinned: typeof o.panelPinned === "boolean" ? o.panelPinned : fallback.panelPinned,
     trigger: TRIGGERS.includes(o.trigger as Trigger) ? (o.trigger as Trigger) : fallback.trigger,
     bubbleSize: percent(o.bubbleSize, BUBBLE_SIZE, fallback.bubbleSize),
     octopusSize: percent(o.octopusSize, OCTOPUS_SIZE, fallback.octopusSize),

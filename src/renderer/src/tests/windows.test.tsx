@@ -4,7 +4,6 @@ import {
   fireEvent,
   render,
   screen,
-  waitFor,
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -134,6 +133,11 @@ describe("octopus panel", () => {
       "title",
       "Odpowiedz z wiedzy: Szuka w bazie wiedzy",
     );
+    // not listed a second time below, until a search hides the tiles
+    const list = screen.getByRole("list", { name: "Procesy" });
+    expect(within(list).getAllByRole("button")).toHaveLength(1);
+    await userEvent.type(screen.getByRole("searchbox"), "angiel");
+    expect(within(list).getByRole("button", { name: /Popraw angielski/ })).toBeInTheDocument();
   });
 
   it("opens the history, finds an entry, shows it and removes it", async () => {
@@ -226,7 +230,7 @@ describe("octopus panel", () => {
     );
   });
 
-  it("runs a background process and closes", async () => {
+  it("runs a background process and stays open", async () => {
     const fake = await openPanel();
     fake.bridge.start.mockResolvedValueOnce({
       ok: true,
@@ -238,9 +242,11 @@ describe("octopus panel", () => {
     expect(
       await screen.findByText("Działa w tle. Dam znać, gdy skończy."),
     ).toBeInTheDocument();
-    await waitFor(() => expect(fake.bridge.closePanel).toHaveBeenCalled(), {
-      timeout: 2500,
-    });
+    // back to the list of processes, the panel is not closed
+    expect(
+      await screen.findByRole("button", { name: /Odpowiedz z wiedzy/ }, { timeout: 2500 }),
+    ).toBeInTheDocument();
+    expect(fake.bridge.closePanel).not.toHaveBeenCalled();
   });
 
   it("shows server errors and lets the person retry", async () => {

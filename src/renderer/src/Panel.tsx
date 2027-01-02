@@ -18,6 +18,9 @@ import {
 } from "@shared/types";
 import { AgentsView } from "./Agents";
 import { AutoTest } from "./AutoTest";
+import { RecordView } from "./Record";
+import { BuiltinView } from "./Builtin";
+import { SavedTestsView } from "./SavedTests";
 import { AttachmentBar, filesOf, useAttachments } from "./Attachments";
 import { ClipTile, ClipView } from "./ClipQueue";
 import { extras } from "./extras";
@@ -39,7 +42,10 @@ type View =
   | { kind: "history" }
   | { kind: "agents" }
   | { kind: "pilot" }
+  | { kind: "builtin" }
   | { kind: "test" }
+  | { kind: "saved" }
+  | { kind: "record" }
   | { kind: "clip" };
 
 type Loaded =
@@ -514,7 +520,7 @@ export function Panel({
   const [busy, setBusy] = useState(false);
   const search = useRef<HTMLInputElement>(null);
   const att = useAttachments(t, state.features.files);
-  const [pin, setPin] = useState(false);
+  const pin = state.settings.panelPinned;
   const reload = useRef(0);
   const { TextTools, Summary } = extras();
   const attach = state.features.files ? (files: File[]) => void att.add(files) : undefined;
@@ -576,6 +582,9 @@ export function Panel({
       .slice(0, QUICK);
   }, [loaded, state.settings.recent]);
 
+  // what already has a tile at the top is not listed a second time; a search shows everything
+  const listed = query.trim() ? visible : visible.filter((p) => !quick.includes(p));
+
   const run = async (
     process: ChannelProcess,
     extra: Record<string, unknown>,
@@ -610,8 +619,8 @@ export function Panel({
       setView({ kind: "run", runId: r.value.id });
     } else {
       setView({ kind: "background" });
-      // the desktop panel goes away, a page or a view stays and returns to the list
-      window.setTimeout(() => (isDesktop() ? bridge().closePanel() : setView({ kind: "list" })), 1600);
+      // the panel stays and returns to the list
+      window.setTimeout(() => setView({ kind: "list" }), 1600);
     }
   };
 
@@ -697,6 +706,11 @@ export function Panel({
     if (g?.started) bridge().dragEnd();
   };
 
+  // what is built into the app has its own tab, apart from the processes of XBPM
+  const tests = Boolean(bridge().control && state.features.tester && state.control);
+  const builtin = signedIn && (tests || Boolean(state.clipQueue));
+  const home = () => setView(builtin ? { kind: "builtin" } : { kind: "list" });
+
   const shown =
     view.kind === "run"
       ? state.runs.find((r) => r.id === view.runId)
@@ -733,7 +747,7 @@ export function Panel({
             aria-pressed={pin}
             aria-label={t("panel.pin")}
             title={t("panel.pin")}
-            onClick={() => setPin((v) => !v)}
+            onClick={() => void bridge().saveSettings({ panelPinned: !pin })}
           >
             <Icon name="pin" />
           </button>
@@ -784,18 +798,6 @@ export function Panel({
             <Icon name="remote" />
           </button>
         )}
-        {signedIn && bridge().control && state.features.tester && state.control && (
-          <button
-            type="button"
-            className={view.kind === "test" ? "icon pinned" : "icon"}
-            aria-pressed={view.kind === "test"}
-            aria-label={t("auto.open")}
-            title={t("auto.open")}
-            onClick={() => setView(view.kind === "test" ? { kind: "list" } : { kind: "test" })}
-          >
-            <Icon name="flask" />
-          </button>
-        )}
         {signedIn && (
           <button
             type="button"
@@ -837,8 +839,18 @@ export function Panel({
         )}
       </header>
 
+      {builtin && ["list", "builtin", "record", "saved", "test"].includes(view.kind) && (
+        <div className="tabs" role="tablist" aria-label={t("panel.tabs")}>
+          {(["list", "builtin"] as const).map((kind) => (
+            <button key={kind} type="button" role="tab" aria-selected={kind === "list" ? view.kind === "list" : view.kind !== "list"} onClick={() => setView({ kind })}>
+              {t(kind === "list" ? "panel.processes" : "builtin.tab")}
+            </button>
+          ))}
+        </div>
+      )}
+
       {view.kind === "clip" && state.clipQueue ? (
-        <ClipView clip={state.clipQueue} t={t} onBack={() => setView({ kind: "list" })} />
+        <ClipView clip={state.clipQueue} t={t} onBack={home} />
       ) : !signedIn ? (
         state.reconnecting ? (
           <section className="empty" role="status">
@@ -873,8 +885,14 @@ export function Panel({
           t={t}
           onBack={() => setView({ kind: "list" })}
         />
+      ) : view.kind === "builtin" && builtin ? (
+        <BuiltinView clip={state.clipQueue ?? undefined} tests={tests} t={t} onOpen={(kind) => setView({ kind })} />
       ) : view.kind === "test" && state.control ? (
-        <AutoTest control={state.control} t={t} onBack={() => setView({ kind: "list" })} />
+        <AutoTest control={state.control} t={t} onBack={home} />
+      ) : view.kind === "record" && state.control ? (
+        <RecordView control={state.control} t={t} onBack={home} onProcesses={() => setView({ kind: "list" })} />
+      ) : view.kind === "saved" && state.control ? (
+        <SavedTestsView control={state.control} t={t} onBack={home} />
       ) : view.kind === "history" ? (
         <HistoryView
           state={state}
@@ -1034,9 +1052,6 @@ export function Panel({
               ))}
             </div>
           )}
-          {state.clipQueue && !query.trim() && (
-            <ClipTile clip={state.clipQueue} t={t} onOpen={() => setView({ kind: "clip" })} />
-          )}
           <ul
             className="processes"
             aria-label={t("panel.processes")}
@@ -1065,7 +1080,7 @@ export function Panel({
               visible.length === 0 && (
                 <li className="muted">{t("panel.noMatch", { query })}</li>
               )}
-            {visible.map((p) => (
+            {listed.map((p) => (
               <li key={p.id}>
                 <button
                   type="button"

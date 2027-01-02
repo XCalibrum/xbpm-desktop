@@ -10,7 +10,7 @@ export class TestMachine {
 
   constructor(
     private readonly browser: Pick<TestBrowser, "run" | "drop" | "release" | "close">,
-    private readonly programs: Pick<TestPrograms, "run" | "drop" | "reset" | "close">,
+    private readonly programs: Pick<TestPrograms, "run" | "drop" | "reset" | "close" | "show">,
   ) {}
 
   async run(c: StepCommand, hosts: string[], ask: Ask, say: (b: Blocked) => string): Promise<StepOutcome> {
@@ -25,6 +25,11 @@ export class TestMachine {
     const step = this.paged ? c.step : { ...c.step, n: 1 };
     this.paged = true;
     return this.browser.run({ ...c, step }, hosts, ask, say);
+  }
+
+  /** Brings what is tested in front, for a person who watches. */
+  async show(): Promise<void> {
+    if (this.where === "program") await this.programs.show();
   }
 
   async drop(): Promise<void> {

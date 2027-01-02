@@ -7,7 +7,7 @@ describe("the ways of the mouse", () => {
   it("stays inside the area for every shape", () => {
     for (const shape of SHAPES) {
       const points = trail(shape, area);
-      expect(points.length).toBeGreaterThan(4);
+      expect(points.length).toBeGreaterThanOrEqual(2);
       for (const { x, y } of points) {
         expect(x).toBeGreaterThanOrEqual(area.x);
         expect(x).toBeLessThanOrEqual(area.x + area.width);
@@ -15,6 +15,14 @@ describe("the ways of the mouse", () => {
         expect(y).toBeLessThanOrEqual(area.y + area.height);
       }
     }
+  });
+
+  it("goes one way when a direction is the shape", () => {
+    const way = (shape: "left" | "right" | "up" | "down") => {
+      const [from, to] = trail(shape, area);
+      return [Math.sign(to!.x - from!.x), Math.sign(to!.y - from!.y)];
+    };
+    expect([way("left"), way("right"), way("up"), way("down")]).toEqual([[-1, 0], [1, 0], [0, -1], [0, 1]]);
   });
 
   it("goes only sideways or only up and down when that is the shape", () => {

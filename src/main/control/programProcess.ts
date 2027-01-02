@@ -1,14 +1,23 @@
 import { utilityProcess, type UtilityProcess } from "electron";
 import { unpacked } from "../workerPath";
-import type { ActResult, Picture, ProgramAct, ProgramStart, ProgramView } from "./programDriver";
+import type { ActResult, Picture, ProgramAct, ProgramEvent, ProgramStart, ProgramView } from "./programDriver";
+import type { Shape } from "./mouse";
 import processFile from "./programs.process?modulePath";
 import type { DriverAnswer, DriverQuestion } from "./programs.process";
 
 /** The driver as seen from the main process. */
 export interface Driver {
   launch(start: ProgramStart): Promise<boolean>;
+  attach(): Promise<boolean>;
   look(): Promise<ProgramView | null>;
-  act(i: number, action: ProgramAct, value?: string): Promise<ActResult>;
+  act(i: number, action: ProgramAct, value?: string, secret?: boolean): Promise<ActResult>;
+  read(i: number): Promise<string | null>;
+  enter(i: number): Promise<ActResult>;
+  show(): Promise<void>;
+  move(i: number | null, shape: Shape): Promise<ActResult>;
+  watch(): Promise<void>;
+  sample(): Promise<ProgramEvent[]>;
+  unwatch(): Promise<void>;
   shot(): Promise<Picture | null>;
   title(): Promise<string>;
   close(): Promise<void>;
@@ -61,8 +70,16 @@ export function programProcess(): Driver {
     });
   return {
     launch: (start) => ask("launch", start),
+    attach: () => ask("attach"),
     look: () => ask("look"),
-    act: (i, action, value) => ask("act", i, action, value),
+    act: (i, action, value, secret) => ask("act", i, action, value, secret),
+    read: (i) => ask("read", i),
+    enter: (i) => ask("enter", i),
+    show: () => ask("show"),
+    move: (i, shape) => ask("move", i, shape),
+    watch: () => ask("watch"),
+    sample: () => ask("sample"),
+    unwatch: () => ask("unwatch"),
     shot: () => ask("shot"),
     title: () => ask("title"),
     close: () => ask("close"),

@@ -1,30 +1,13 @@
 /** What the test browser reads from a page. Strings, because they run inside the page and not here. */
 
-/**
- * Visible controls with the names a person sees: `{els, info}` with the same order in both. Goes through open shadow
- * roots. A password is never read.
- */
-export const COLLECT = `(() => {
-  const SELECTOR = "a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],[role=tab],[role=menuitem],[role=option],[role=checkbox],[role=radio],[role=switch],[role=combobox],[role=textbox],[contenteditable=''],[contenteditable=true],[onclick]";
+/** Names and roles as a person sees them. The recording uses them too, so what was recorded is found again. */
+export const NAMING = `  const SELECTOR = "a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],[role=tab],[role=menuitem],[role=option],[role=checkbox],[role=radio],[role=switch],[role=combobox],[role=textbox],[contenteditable=''],[contenteditable=true],[onclick]";
   const clean = (x) => (x || "").replace(/\\s+/g, " ").trim();
-  const found = [];
-  const walk = (root) => {
-    for (const el of root.querySelectorAll("*")) {
-      if (el.matches(SELECTOR)) found.push(el);
-      if (el.shadowRoot) walk(el.shadowRoot);
-    }
-  };
-  walk(document);
   // a label around its field has the options and buttons of the field inside
   const words = (label) => {
     const copy = label.cloneNode(true);
     for (const inner of copy.querySelectorAll("select,input,textarea,button,script,style")) inner.remove();
     return copy.textContent;
-  };
-  const visible = (el) => {
-    const box = el.getBoundingClientRect();
-    const style = getComputedStyle(el);
-    return box.width > 0 && box.height > 0 && style.visibility !== "hidden" && !el.closest("[aria-hidden=true],[inert]");
   };
   const name = (el) => {
     const by = (el.getAttribute("aria-labelledby") || "").split(/\\s+/).filter(Boolean).map((id) => el.getRootNode().getElementById?.(id)?.textContent || "").join(" ");
@@ -37,6 +20,26 @@ export const COLLECT = `(() => {
     const box = el.closest("tr,li,fieldset,section,article,dialog,[role=dialog],[role=row],form,nav,header,footer");
     return box ? clean(box.getAttribute("aria-label") || box.querySelector("legend,h1,h2,h3,h4")?.innerText || box.innerText).slice(0, 80) : "";
   };
+`;
+
+/**
+ * Visible controls with the names a person sees: `{els, info}` with the same order in both. Goes through open shadow
+ * roots. A password is never read.
+ */
+export const COLLECT = `(() => {
+${NAMING}  const found = [];
+  const walk = (root) => {
+    for (const el of root.querySelectorAll("*")) {
+      if (el.matches(SELECTOR)) found.push(el);
+      if (el.shadowRoot) walk(el.shadowRoot);
+    }
+  };
+  walk(document);
+  const visible = (el) => {
+    const box = el.getBoundingClientRect();
+    const style = getComputedStyle(el);
+    return box.width > 0 && box.height > 0 && style.visibility !== "hidden" && !el.closest("[aria-hidden=true],[inert]");
+  };
   const state = (el) => {
     const out = [];
     if (el.disabled || el.getAttribute("aria-disabled") === "true") out.push("disabled");
@@ -45,7 +48,7 @@ export const COLLECT = `(() => {
     if (el.getAttribute("aria-expanded") === "true") out.push("expanded");
     if (el.getAttribute("aria-invalid") === "true") out.push("invalid");
     if (el.tagName === "SELECT") out.push("value: " + clean(el.selectedOptions[0]?.label));
-    else if (el.matches("input,textarea") && !/^(password|checkbox|radio|submit|button|reset|file)$/.test(el.type) && el.value) out.push("value: " + clean(el.value).slice(0, 80));
+    else if (el.matches("input,textarea") && !el.hasAttribute("data-xbpm-secret") && !/^(password|checkbox|radio|submit|button|reset|file)$/.test(el.type) && el.value) out.push("value: " + clean(el.value).slice(0, 80));
     return out.join(", ");
   };
   const els = found.filter(visible).slice(0, 300);
@@ -73,6 +76,10 @@ export function nameIn(target: string): string {
   return target.replace(KIND, "").trim();
 }
 
+/** When a conversation was written to last, shown next to its name: it changes, the name stays. */
+const WHEN = /\s+(\d{1,2}:\d{2}|\d{1,2}[./]\d{1,2}[./]\d{2,4}|wczoraj|yesterday|dzisiaj|today|poniedziałek|wtorek|środa|czwartek|piątek|sobota|niedziela|monday|tuesday|wednesday|thursday|friday|saturday|sunday)$/i;
+export const titleOnly = (name: string) => name.replace(WHEN, "").trim();
+
 const plain = (x: string) => x.replace(/\s+/g, " ").replace(/[\s:*]+$/, "").trim().toLocaleLowerCase();
 
 /** Elements with exactly the name from the step. Typing needs a field, clicking takes anything. */
@@ -80,7 +87,10 @@ export function sameName(elements: ElementInfo[], target: string, action: string
   const wanted = plain(nameIn(target));
   if (!wanted) return [];
   const field = /^(text field|textbox|combobox|select|searchbox|password field)$/;
-  return elements.flatMap((e, i) => (plain(e.name) === wanted && (action !== "type" || field.test(e.role)) ? [i] : []));
+  const found = elements.flatMap((e, i) => (plain(e.name) === wanted && (action !== "type" || field.test(e.role)) ? [i] : []));
+  if (found.length || action === "type") return found;
+  // a conversation in a list is recorded by its name, the time beside it is another one every day
+  return elements.flatMap((e, i) => (e.role === "row" && plain(titleOnly(e.name)) === wanted ? [i] : []));
 }
 
 const KEYS: Record<string, string> = {

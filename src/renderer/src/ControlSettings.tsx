@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { cleanHost, programKey, type ControlProgram, type ControlState } from "@shared/control";
 import type { AppState, Result } from "@shared/types";
-import { progressOf } from "./AutoTest";
+import { progressOf, Stepping } from "./AutoTest";
 import { bridge, errorText, useT } from "./bridge";
 
 /** Running tests on this computer: the switch, what the administrator compares, allowed addresses and the test browser. */
@@ -57,6 +57,7 @@ export function ControlSettings({ state, control }: { state: AppState; control: 
             </button>
           </div>
         )}
+        {control.enabled && <Stepping control={control} t={t} />}
         {control.enabled && control.fingerprint && (
           <div className="field">
             <span className="label">{t("control.fingerprint")}</span>
@@ -148,15 +149,15 @@ function Programs({ state, control, busy, attempt }: { state: AppState; control:
   const t = useT(state.settings.lang);
   const door = bridge().control!;
   /** Null while the list is closed, `loading` until Windows answers. */
-  const [store, setStore] = useState<ControlProgram[] | "loading" | null>(null);
+  const [installed, setInstalled] = useState<ControlProgram[] | "loading" | null>(null);
   const [text, setText] = useState("");
   const open = async () => {
     setText("");
-    setStore("loading");
-    setStore(await door.storePrograms());
+    setInstalled("loading");
+    setInstalled(await door.installedPrograms());
   };
   const allowed = new Set(control.programs.map(programKey));
-  const found = Array.isArray(store) ? store.filter((p) => !allowed.has(programKey(p)) && p.name.toLocaleLowerCase().includes(text.trim().toLocaleLowerCase())) : [];
+  const found = Array.isArray(installed) ? installed.filter((p) => !allowed.has(programKey(p)) && p.name.toLocaleLowerCase().includes(text.trim().toLocaleLowerCase())) : [];
   return (
     <section aria-labelledby="s-programs">
       <h2 id="s-programs">{t("control.programs")}</h2>
@@ -180,18 +181,18 @@ function Programs({ state, control, busy, attempt }: { state: AppState; control:
           <button type="button" disabled={busy} onClick={() => void attempt(() => door.pickProgram())}>
             {t("control.programPick")}
           </button>
-          <button type="button" disabled={busy} aria-expanded={store !== null} onClick={() => (store === null ? void open() : setStore(null))}>
-            {store === null ? t("control.programStore") : t("control.programClose")}
+          <button type="button" disabled={busy} aria-expanded={installed !== null} onClick={() => (installed === null ? void open() : setInstalled(null))}>
+            {installed === null ? t("control.programInstalled") : t("control.programClose")}
           </button>
         </div>
-        {store === "loading" && <p role="status">{t("control.programLoading")}</p>}
-        {Array.isArray(store) && (
+        {installed === "loading" && <p role="status">{t("control.programLoading")}</p>}
+        {Array.isArray(installed) && (
           <>
             <input type="search" aria-label={t("control.programSearch")} placeholder={t("control.programSearch")} value={text} onChange={(e) => setText(e.target.value)} />
             {found.slice(0, SHOWN).map((p) => (
               <div className="row" key={programKey(p)}>
                 <span>{p.name}</span>
-                <button type="button" disabled={busy} aria-label={t("control.allow", { host: p.name })} onClick={() => void attempt(() => door.addStoreProgram(p.app!))}>
+                <button type="button" disabled={busy} aria-label={t("control.allow", { host: p.name })} onClick={() => void attempt(() => door.addInstalledProgram(programKey(p)))}>
                   {t("control.hostAdd")}
                 </button>
               </div>

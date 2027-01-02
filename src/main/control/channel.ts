@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { TokenVault, XbpmClient } from "../client";
 import { AppError } from "../errors";
-import type { ControlResult } from "@shared/control";
+import type { ControlResult, RecordingPayload, SavedTarget, SavedTests } from "@shared/control";
 import { fingerprint, newKeys, sign, verify, type KeyPair } from "./keys";
 
 export type MachineStatus = "pending" | "approved" | "revoked";
@@ -13,7 +13,7 @@ export interface StepCommand {
   test: string;
   started_by: string;
   point: { id: string; title: string; n: number; of: number };
-  step: { action: string; target: string; value: string; expected: string; url: string; /** Name of a Windows program to start, from a newer Tester. */ program?: string; n: number; of: number };
+  step: { action: string; target: string; value: string; expected: string; url: string; /** Name of a Windows program to start, from a newer Tester. */ program?: string; /** False: nobody wants a picture of this step when it passes. */ shot?: boolean; /** The value is a saved password, typed only on this host or program. */ secret_where?: string; /** Start signed out: the point signs in itself. */ fresh?: boolean; n: number; of: number };
 }
 
 interface Remembered {
@@ -102,7 +102,7 @@ export class ControlChannel {
   /** The next step. XBPM holds the answer for a while when there is no work. */
   next(): Promise<{ status: MachineStatus; command?: StepCommand | null }> {
     // without this Tester does not hand over steps an older application would do wrong
-    return this.send("next", { can: ["move_mouse"] }, true);
+    return this.send("next", { can: ["move_mouse", "read", "secret"] }, true);
   }
 
   async alive(c: StepCommand): Promise<boolean> {
@@ -117,9 +117,30 @@ export class ControlChannel {
     return this.send("report", { run_id: c.run_id, token: c.token, ...outcome }, false);
   }
 
+  /** What the person noticed while leading the test step by step. */
+  remark(c: StepCommand, text: string): Promise<{ go: boolean; fixed?: boolean; why?: string; step?: Partial<StepCommand["step"]> }> {
+    // "corrects": this application takes the corrected step from the answer
+    return this.send("remark", { run_id: c.run_id, token: c.token, text, corrects: true }, false);
+  }
+
   /** What the person wants tested: AI plans the points and goes through them on this computer. */
   auto(goal: string, target: { url: string } | { program: string }): Promise<{ go: boolean; run_id: string; link: string }> {
     return this.send("auto", { goal, ...target }, false);
+  }
+
+  /** Saved tests and suites this person can run here. An older Tester answers without them. */
+  tests(): Promise<Partial<SavedTests>> {
+    return this.send("tests", {}, true);
+  }
+
+  /** Runs a saved test or suite on this computer. */
+  start(target: SavedTarget): Promise<{ go: boolean }> {
+    return this.send("start", target, false);
+  }
+
+  /** Paths the person clicked through: a new test, or new points of one. */
+  record(recording: RecordingPayload): Promise<{ go: boolean; test_id: string; added: number; link: string }> {
+    return this.send("record", recording, false);
   }
 
   async stop(): Promise<void> {

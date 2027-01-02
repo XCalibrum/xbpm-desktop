@@ -167,6 +167,51 @@ describe("control", () => {
     expect(browser.close).toHaveBeenCalled();
   });
 
+  it("step by step does a step only after the person says next", async () => {
+    const { control, channel, browser } = setup();
+    control.setStepping(true);
+    await control.start();
+    await vi.waitFor(() => expect(control.state().run?.waiting).toEqual({ action: "click", target: "Zapisz" }));
+    expect(browser.run).not.toHaveBeenCalled();
+    control.next();
+    await vi.waitFor(() => expect(channel.report).toHaveBeenCalled());
+    expect(control.state().run?.waiting).toBeUndefined();
+    await control.stop();
+  });
+
+  it("a slow run counts down and then does the step by itself", async () => {
+    const { control, channel, browser } = setup();
+    control.setPace(2);
+    await control.start();
+    await vi.waitFor(() => expect(control.state().run?.waiting?.in).toBe(2));
+    expect(browser.run).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(channel.report).toHaveBeenCalled(), { timeout: 5_000 });
+    await control.stop();
+  });
+
+  it("a slow run is stopped during the countdown", async () => {
+    const { control, browser } = setup();
+    control.setPace(30);
+    await control.start();
+    await vi.waitFor(() => expect(control.state().run?.waiting?.in).toBe(30));
+    await control.stopRun();
+    await vi.waitFor(() => expect(control.state().run).toBeNull());
+    expect(browser.run).not.toHaveBeenCalled();
+    await control.stop();
+  });
+
+  it("does nothing more when a waiting step is stopped", async () => {
+    const { control, channel, browser } = setup();
+    control.setStepping(true);
+    await control.start();
+    await vi.waitFor(() => expect(control.state().run?.waiting).toBeDefined());
+    await control.stopRun();
+    await vi.waitFor(() => expect(control.state().run).toBeNull());
+    expect(browser.run).not.toHaveBeenCalled();
+    expect(channel.report).not.toHaveBeenCalled();
+    await control.stop();
+  });
+
   it("takes the sign off the screen as soon as the last step is done", async () => {
     const { control, browser, started } = setup({ report: async () => ({ go: true, finished: true }) });
     await control.start();
@@ -258,7 +303,7 @@ describe("allowed programs", () => {
   });
 
   it("reads the list of store programs", () => {
-    expect(parseApps('[{"Name":"Notatnik","AppID":"Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"},{"Name":"Inny","AppID":"x.lnk"}]')).toEqual([{ name: "Notatnik", app: "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App" }]);
+    expect(parseApps('[{"Name":"Notatnik","AppID":"Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"},{"Name":"Inny","AppID":"x.lnk"},{"Name":"Faktury","Path":"C:\\\\a\\\\F.exe"},{"Name":"Odinstaluj Faktury","Path":"C:\\\\a\\\\unins000.exe"}]')).toEqual([{ name: "Faktury", path: "C:\\a\\F.exe" }, { name: "Notatnik", app: "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App" }]);
     expect(parseApps("")).toEqual([]);
   });
 

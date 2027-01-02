@@ -194,7 +194,7 @@ describe("attachments in the prompt", () => {
     });
     await waitFor(() => expect(fake.bridge.upload).toHaveBeenCalled());
     await userEvent.click(screen.getByRole("button", { name: /Przypnij okno/ }));
-    expect(screen.getByRole("button", { name: /Przypnij okno/ })).toHaveAttribute("aria-pressed", "true");
+    expect(fake.bridge.saveSettings).toHaveBeenLastCalledWith({ panelPinned: true });
   });
 
   it("shows the tasks button with a count only when tasks are on", async () => {

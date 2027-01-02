@@ -2,8 +2,9 @@ import { hostAllowed } from "@shared/control";
 import type { TextKey } from "@shared/i18n";
 import type { BrowserContext, ElementHandle, Frame, Page } from "playwright-core";
 import type { StepCommand } from "./channel";
+import { forgetSite, WebRecorder, type Recorded } from "./webRecorder";
 import { isShape, trail } from "./mouse";
-import { COLLECT, PAGE_TEXT, keyName, sameName, type ElementInfo } from "./page";
+import { COLLECT, PAGE_TEXT, keyName, sameName, type ElementInfo, nameIn } from "./page";
 
 /** What goes back to XBPM for one step. A check carries the page, XBPM decides whether it shows what it should. */
 export interface StepOutcome {
@@ -13,6 +14,8 @@ export interface StepOutcome {
   /** For AI that chooses the next step: what can be used on the screen. */
   elements?: ElementInfo[];
   shot?: string;
+  /** What the step “read” selected. */
+  output?: string;
 }
 
 /** A step that cannot be done. The text goes to the result, so it is meant for a person. */
@@ -51,6 +54,8 @@ export class TestBrowser {
   private dialogs: string[] = [];
   /** Changes when the person stops a test: a step already on its way must not touch the page any more. */
   private turn = 0;
+
+  private recorder: WebRecorder | null = null;
 
   constructor(
     private readonly profile: string,
@@ -108,6 +113,39 @@ export class TestBrowser {
       })
       .finally(() => (this.opening = null));
     return this.opening;
+  }
+
+  /** The person records a path: they click in the test window and every action comes back. No list of hosts. */
+  async record(address: string, fresh: boolean, emit: (e: Recorded) => void, closed: () => void): Promise<void> {
+    await this.close();
+    const context = await this.open();
+    const recorder = new WebRecorder(context, emit);
+    this.recorder = recorder;
+    context.on("close", () => {
+      if (this.recorder !== recorder) return;
+      this.recorder = null;
+      closed();
+    });
+    await recorder.start(address, fresh);
+  }
+
+  /** The next click chooses what should be seen instead of doing something. */
+  async pick(): Promise<void> {
+    await this.recorder?.pick(true);
+  }
+
+  /** Where the recorded window is now. */
+  address(): string {
+    return this.recorder?.address() ?? "";
+  }
+
+  /** Closes the window: the page script of the recording must not stay for the tests. */
+  async stopRecording(): Promise<void> {
+    const recorder = this.recorder;
+    if (!recorder) return;
+    await recorder.flush();
+    this.recorder = null;
+    await this.close();
   }
 
   /** The window for the person: to sign in to the tested application. */
@@ -255,7 +293,12 @@ export class TestBrowser {
     const { handle, info } = await find(c);
     const wait = { timeout: ACT_MS };
     if (action === "type") {
-      if (info.role === "password field") throw new Blocked("control.note.password");
+      const where = c.step.secret_where;
+      if (where) {
+        // a saved password goes only to the host it was recorded on
+        if (hostOf((await handle.ownerFrame())?.url() ?? page.url()) !== where) throw new Blocked("control.note.secretPlace", { where });
+        await handle.evaluate((e) => (e as unknown as { setAttribute(name: string, value: string): void }).setAttribute("data-xbpm-secret", ""));
+      } else if (info.role === "password field") throw new Blocked("control.note.password");
       if (info.role === "select") await handle.selectOption({ label: value }, wait);
       else await handle.fill(value, wait);
     } else if (action === "select") {
@@ -268,6 +311,34 @@ export class TestBrowser {
     else if (action === "double_click") await handle.dblclick(wait);
     else if (action === "right_click") await handle.click({ ...wait, button: "right" });
     else await handle.click(wait);
+  }
+
+  /** Selects the text of a field or of any element, as a person would with the mouse, and gives it back. */
+  private async select(page: Page, c: StepCommand, ask: Ask): Promise<string> {
+    const turn = this.turn;
+    // a plain text is not among the controls, so its words are looked for first
+    const words = page.getByText(nameIn(c.step.target), { exact: false });
+    const listed = (await this.elements(page)).filter((x) => sameName([x.info], c.step.target, "click").length);
+    let handle = !listed.length && (await words.count()) === 1 ? await words.elementHandle() : null;
+    handle ??= (await this.locate(page, c, ask)).handle;
+    if (turn !== this.turn) throw new Blocked("control.note.closed");
+    const found = await handle.evaluate((node) => {
+      const e = node as unknown as { value?: unknown; type?: string; innerText?: string; select?: () => void; ownerDocument: { createRange(): { selectNodeContents(n: unknown): void }; getSelection(): { removeAllRanges(): void; addRange(r: unknown): void } } };
+      if (e.type === "password") return null;
+      if (typeof e.value === "string" && e.select) {
+        e.select();
+        return e.value;
+      }
+      const range = e.ownerDocument.createRange();
+      range.selectNodeContents(node);
+      const selection = e.ownerDocument.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      return e.innerText ?? "";
+    });
+    if (found === null) throw new Blocked("control.note.password");
+    if (!found.trim()) throw new Blocked("control.note.nothingToRead", { target: c.step.target });
+    return found.trim().slice(0, 2000);
   }
 
   /** Takes the mouse along a shape, over the element or over the middle of the page. */
@@ -315,7 +386,7 @@ export class TestBrowser {
     // an empty tab proves nothing
     if (!page || page.isClosed() || page.url() === "about:blank") return undefined;
     try {
-      const image = await page.screenshot({ type: "jpeg", quality: 65, timeout: 8_000, animations: "disabled", mask: [page.locator("input[type=password]")] });
+      const image = await page.screenshot({ type: "jpeg", quality: 65, timeout: 8_000, animations: "disabled", mask: [page.locator("input[type=password], [data-xbpm-secret]")] });
       return image.toString("base64");
     } catch {
       return undefined;
@@ -330,6 +401,7 @@ export class TestBrowser {
     try {
       const page = c.step.n === 1 ? await this.fresh() : this.current();
       if (turn !== this.turn) throw new Blocked("control.note.closed");
+      if (c.step.fresh && c.step.url && this.allowed(c.step.url)) await forgetSite(page, c.step.url);
       if (c.step.action === "look") {
         if (c.step.url) await this.goTo(page, c.step.url);
         await this.settle(this.current());
@@ -345,10 +417,11 @@ export class TestBrowser {
       if (c.step.action === "open" && c.step.url) await this.goTo(page, c.step.url);
       // a path that does not start with opening has nothing to click on yet
       else if (page.url() === "about:blank") throw new Blocked("control.note.noAddress");
-      else await this.act(page, c, ask);
+      const output = c.step.action === "read" ? await this.select(page, c, ask) : undefined;
+      if (output === undefined && c.step.action !== "open") await this.act(page, c, ask);
       await this.settle(this.current());
       this.checkHost();
-      return { result: "ok", shot: await this.shot() };
+      return { result: "ok", shot: await this.shot(), ...(output === undefined ? {} : { output }) };
     } catch (err) {
       let blocked = err instanceof Blocked ? err : null;
       if (!blocked) {
@@ -359,7 +432,7 @@ export class TestBrowser {
         }
       }
       if (blocked?.key === "control.note.host") this.opts.changed?.();
-      blocked ??= new Blocked(this.context ? "control.note.cannotAct" : "control.note.closed", { target: c.step.target || c.step.value });
+      blocked ??= new Blocked(this.context ? "control.note.cannotAct" : "control.note.closed", { target: c.step.target || (c.step.secret_where ? "" : c.step.value) });
       return { result: "blocked", note: say(blocked), shot: await this.shot() };
     }
   }

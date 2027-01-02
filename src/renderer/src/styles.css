@@ -712,4 +712,69 @@ select option, select optgroup { background-color: #fff; color: #10283a; }
 .auto-test { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; min-height: 0; }
 .auto-run { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .auto-run p { margin: 0; overflow-wrap: anywhere; }
-.auto-run progress { width: 100%; }
+.run-spinner { align-self: center; width: 40px; height: 40px; border: 4px solid rgb(54 197 184 / 0.25); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.9s linear infinite; }
+
+/* on and off options look like switches, everywhere the same */
+.check input[type="checkbox"] { appearance: none; position: relative; flex: none; width: 34px; height: 20px; margin: 0; padding: 0; border: 0; border-radius: 999px; background: rgb(128 145 160 / 0.45); cursor: pointer; transition: background 0.15s; }
+.check input[type="checkbox"]::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.35); transition: transform 0.15s; }
+.check input[type="checkbox"]:checked { background: #14a094; }
+.check input[type="checkbox"]:checked::after { transform: translateX(14px); }
+.check input[type="checkbox"]:disabled { opacity: 0.5; cursor: default; }
+
+/* step by step: the switch, and the step that waits */
+.stepping { display: flex; flex-direction: column; gap: 10px; align-self: stretch; padding: 10px 12px; border: 1px solid rgb(54 197 184 / 0.3); border-radius: 10px; background: rgb(54 197 184 / 0.07); }
+.stepping .check { justify-content: space-between; gap: 12px; cursor: pointer; }
+/* a switch with a help line: the name above, the help under it */
+.check span:has(> small) { display: flex; flex-direction: column; }
+.stepping .check strong { font-weight: 600; }
+.stepping .check input { order: 2; }
+.stepping p { margin: 0; overflow-wrap: anywhere; }
+.stepping button { align-self: stretch; }
+.stepping textarea { box-sizing: border-box; width: 100%; resize: vertical; padding: 7px 9px; border-radius: 8px; border: 1px solid rgb(54 197 184 / 0.3); background: rgb(0 0 0 / 0.18); color: inherit; font: inherit; }
+@media (prefers-color-scheme: light) { .stepping textarea { background: #fff; } }
+
+/* --- processes and what is built in: two tabs under the header --- */
+.panel .tabs { display: flex; gap: 4px; flex: none; }
+.panel .tabs button[role="tab"] { flex: 1; padding: 6px 10px; }
+.panel .tabs button[aria-selected="true"] { border-color: var(--accent) !important; color: var(--accent); font-weight: 600; }
+.builtin .addon .ico { width: 26px; height: 26px; margin: 4px; flex: none; }
+.builtin { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; overflow-y: auto; }
+.saved { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; overflow-y: auto; }
+.saved h2 { margin: 0; font-size: 16px; }
+.saved h3 { margin: 0; font-size: 13px; color: var(--foam-muted); }
+.saved ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.saved li { display: flex; align-items: center; gap: 8px; }
+.saved li .text { display: flex; flex-direction: column; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.saved li .sub { color: var(--foam-muted); font-size: 12px; }
+/* Recording: a head, a list that scrolls and the buttons that never leave the screen. */
+.record { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; }
+.record-head { display: flex; align-items: center; gap: 8px; flex: none; }
+.panel .record-head { cursor: default; }
+.record-head h2 { margin: 0; font-size: 16px; flex: 1; }
+.record-badge { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--danger); color: var(--danger); font-size: 12px; font-weight: 600; }
+.record-badge .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--danger); animation: record-blink 1.2s ease-in-out infinite; }
+@keyframes record-blink { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .record-badge .dot { animation: none; } }
+/* the padding leaves room for the focus ring, a scrolling box cuts off what sticks out */
+.record-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 3px 4px; }
+.record-scroll > * { flex: none; }
+.record-scroll p { margin: 0; }
+.record-scroll .auto-test { overflow: visible; }
+.record-foot { flex: none; max-height: 65%; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 8px 4px 2px; border-top: 1px solid var(--sea-line); }
+.record-foot > * { flex: none; }
+.record-foot .auto-test { overflow: visible; }
+.record-row { display: flex; gap: 8px; }
+.record-row > button { flex: 1; }
+.record-point { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--sea-line); border-radius: 12px; background: rgb(255 255 255 / 0.03); }
+.record-title, .record-check { display: flex; gap: 6px; align-items: center; }
+.record-title input, .record-check input { flex: 1; min-width: 0; }
+.record ol { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.record li { display: flex; align-items: flex-start; gap: 8px; }
+.record li > .num { flex: none; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: rgb(54 197 184 / 0.18); color: var(--accent); font-size: 12px; font-weight: 600; }
+.record li > .text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.record .linklike { background: none; border: 0; padding: 0; align-self: flex-start; text-decoration: underline; color: var(--foam-muted); font-size: 12px; }
+.record-done { display: flex; flex-direction: column; align-items: stretch; text-align: center; gap: 8px; padding: 16px 8px; }
+.record-done .tick { align-self: center; display: inline-flex; padding: 14px; border-radius: 50%; background: rgb(54 197 184 / 0.18); color: var(--accent); }
+.record-done .tick .ico { width: 30px; height: 30px; }
+.record-done strong { font-size: 17px; }
+.stepping .countdown { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }

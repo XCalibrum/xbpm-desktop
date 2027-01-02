@@ -1,4 +1,4 @@
-import type { ControlResult, ControlRun, ControlState, ControlStatus } from "@shared/control";
+import type { ControlResult, ControlRun, ControlState, ControlStatus, RecordingPayload, RemarkResult, SavedTarget, SavedTests } from "@shared/control";
 import type { TextKey } from "@shared/i18n";
 import { AppError } from "../errors";
 import type { Blocked, StepOutcome, TestBrowser } from "./browser";
@@ -18,10 +18,14 @@ export interface ControlEvents {
   done?: (result: ControlResult) => void;
   say: (key: TextKey, params: Record<string, string>) => string;
   hosts: () => string[];
+  /** The person records a path: the test browser is theirs, no step runs. */
+  recording?: () => boolean;
+  /** A step begins or ends: while it is done the app keeps out of the way. */
+  acting?: (on: boolean) => void;
 }
 
-type Channel = Pick<ControlChannel, "fingerprint" | "register" | "hello" | "next" | "alive" | "find" | "report" | "stop" | "auto">;
-type Browser = Pick<TestBrowser, "run" | "drop" | "release" | "close"> & { /** The test went to its end. */ end(): Promise<void> };
+type Channel = Pick<ControlChannel, "fingerprint" | "register" | "hello" | "next" | "alive" | "find" | "report" | "stop" | "auto" | "remark" | "tests" | "start" | "record">;
+type Browser = Pick<TestBrowser, "run" | "drop" | "release" | "close"> & { /** The test went to its end. */ end(): Promise<void>; /** Puts what is tested in front. */ show?(): Promise<void> };
 
 /** Runs tests of XBPM on this computer, one step at a time, only while the person keeps it turned on. */
 export class Control {
@@ -35,6 +39,13 @@ export class Control {
   private channel: Channel | null = null;
   private wake: (() => void) | null = null;
   private stopStep: (() => void) | null = null;
+  private stepping = false;
+  /** Seconds before every step, for watching. Zero: no waiting. */
+  private pace = 0;
+  /** The step being done, for a remark of the person. */
+  private command: StepCommand | null = null;
+  /** Lets the step that waits for the person run. */
+  private go: (() => void) | null = null;
 
   constructor(
     private readonly connect: () => Promise<Channel>,
@@ -44,7 +55,7 @@ export class Control {
   ) {}
 
   state(): Omit<ControlState, "enabled" | "hosts" | "programs"> {
-    return { status: this.status, fingerprint: this.channel?.fingerprint ?? "", rejected: this.rejected, rejectedProgram: this.rejectedProgram, run: this.run, last: this.last };
+    return { status: this.status, fingerprint: this.channel?.fingerprint ?? "", rejected: this.rejected, rejectedProgram: this.rejectedProgram, run: this.run, stepping: this.stepping, pace: this.pace, last: this.last };
   }
 
   get on(): boolean {
@@ -99,10 +110,110 @@ export class Control {
 
   /** The person asks for a test in their own words. It waits for the ones this computer already has. */
   async auto(goal: string, target: { url: string } | { program: string }): Promise<void> {
-    if (!this.channel || (this.status !== "ready" && this.status !== "running")) throw new AppError("control.notReady");
+    const channel = this.ready();
     this.last = null;
     this.events.changed();
-    await this.channel.auto(goal, target);
+    await channel.auto(goal, target);
+  }
+
+  async tests(): Promise<SavedTests> {
+    const { tests, suites, editable } = await this.ready().tests();
+    if (!tests || !suites) throw new AppError("control.oldTester");
+    return { tests, suites, editable };
+  }
+
+  /** What the person recorded goes to XBPM. */
+  async record(payload: RecordingPayload): Promise<{ added: number; link: string }> {
+    return this.ready().record(payload);
+  }
+
+  /** A saved test or suite the person chose here. It waits for the ones this computer already has. */
+  async runSaved(target: SavedTarget): Promise<void> {
+    const channel = this.ready();
+    this.last = null;
+    this.events.changed();
+    await channel.start(target);
+  }
+
+  private ready(): Channel {
+    if (!this.channel || (this.status !== "ready" && this.status !== "running")) throw new AppError("control.notReady");
+    return this.channel;
+  }
+
+  setStepping(on: boolean): void {
+    this.stepping = on;
+    if (!on) this.go?.();
+    this.events.changed();
+  }
+
+  setPace(seconds: number): void {
+    this.pace = Number.isFinite(seconds) ? Math.min(60, Math.max(0, Math.round(seconds))) : 0;
+    // a countdown under way ends at once when the slow run is turned off
+    if (!this.pace && !this.stepping) this.go?.();
+    this.events.changed();
+  }
+
+  /** The person lets the waiting step run. Not while XBPM is correcting it. */
+  next(): void {
+    if (!this.run?.waiting?.correcting) this.go?.();
+  }
+
+  /** Saved with the test at once, so it stays also when the test is stopped. The waiting step comes back corrected. */
+  async remark(text: string): Promise<RemarkResult> {
+    const said = text.trim();
+    if (!said) return { fixed: false };
+    const c = this.command;
+    if (!this.run || !c || !this.channel) throw new AppError("control.notReady");
+    this.correcting(true);
+    try {
+      const answer = await this.channel.remark(c, said);
+      if (!answer.go) throw new AppError("control.notReady");
+      if (answer.step) {
+        Object.assign(c.step, answer.step);
+        if (this.command === c && this.run?.waiting) this.run = { ...this.run, stepN: c.step.n, stepOf: c.step.of, waiting: { ...shown(c), correcting: true } };
+      }
+      return { fixed: answer.fixed === true, why: answer.why };
+    } finally {
+      this.correcting(false);
+    }
+  }
+
+  private correcting(on: boolean): void {
+    if (!this.run?.waiting) return;
+    this.run = { ...this.run, waiting: { ...this.run.waiting, correcting: on } };
+    this.events.changed();
+  }
+
+  /**
+   * Step by step, or a slow run: shows what comes next and waits, for the person or for the clock. Looking at the screen
+   * changes nothing, so it does not wait.
+   */
+  private async hold(c: StepCommand, ended: Promise<null>): Promise<void> {
+    if ((!this.stepping && !this.pace) || c.step.action === "look" || !this.run) return;
+    let left = this.pace;
+    const show = () => {
+      if (!this.run) return;
+      this.run = { ...this.run, waiting: { ...shown(c), ...this.run.waiting, ...(this.stepping ? { in: undefined } : { in: left }) } };
+      this.events.changed();
+    };
+    this.run = { ...this.run, waiting: undefined };
+    show();
+    const released = new Promise<void>((done) => (this.go = done));
+    // turning on step by step during a countdown stops the clock
+    const clock = setInterval(() => {
+      // the clock stands while XBPM corrects the step after a remark
+      if (!this.stepping && !this.run?.waiting?.correcting && --left <= 0) this.go?.();
+      else show();
+    }, 1_000);
+    try {
+      await Promise.race([ended, released]);
+    } finally {
+      clearInterval(clock);
+      this.go = null;
+    }
+    if (!this.run) return;
+    this.run = { ...this.run, waiting: undefined };
+    this.events.changed();
   }
 
   forgetRejected(): void {
@@ -136,6 +247,10 @@ export class Control {
           continue;
         }
         if (this.status !== "running") this.set("ready");
+        if (this.events.recording?.()) {
+          await this.sleep(1_000);
+          continue;
+        }
         const answer = await this.channel!.next();
         if (turn !== this.turn) return;
         status = answer.status;
@@ -166,6 +281,7 @@ export class Control {
   private async work(c: StepCommand): Promise<void> {
     const first = c.run_id !== this.runId;
     this.runId = c.run_id;
+    this.command = c;
     this.run = { test: c.test, startedBy: c.started_by, point: c.point.title, pointN: c.point.n, pointOf: c.point.of, stepN: c.step.n, stepOf: c.step.of, looking: c.step.action === "look" };
     this.status = "running";
     if (first) this.events.started(this.run);
@@ -190,9 +306,17 @@ export class Control {
       );
     }, ALIVE_MS);
     try {
+      // a step handed over just as the person started to record waits for them
+      while (!stopped && this.events.recording?.()) await Promise.race([ended, this.sleep(500)]);
+      await this.hold(c, ended);
       for (let attempt = 1; !stopped; attempt++) {
-        const outcome = await Promise.race([ended, this.step(c)]);
+        this.events.acting?.(true);
+        const outcome = await Promise.race([ended, this.step(c)]).finally(() => this.events.acting?.(false));
         if (!outcome || stopped) break;
+        // a picture nobody asked for does not leave the computer
+        if (c.step.shot === false && outcome.result === "ok") delete outcome.shot;
+        // watching a slow run: what the step did stays on the screen
+        if (this.pace) await this.browser.show?.();
         reporting = true;
         const answer = await Promise.race([ended, channel.report(c, { ...outcome, attempt })]);
         if (!answer?.again) {
@@ -231,6 +355,12 @@ export class Control {
       },
     );
   }
+}
+
+/** The waiting step in the words the person sees. */
+function shown({ step: { action, target, value: typed, expected, secret_where } }: StepCommand): { action: string; target: string } {
+  const value = secret_where ? "••••••" : typed;
+  return { action, target: (value && target ? `„${value}” (${target})` : target || value || expected).slice(0, 200) };
 }
 
 export function statusOf(err: unknown): ControlStatus {

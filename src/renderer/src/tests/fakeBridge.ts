@@ -39,6 +39,7 @@ export function makeState(patch: Partial<AppState> = {}): AppState {
       position: null,
       recent: [],
       showOctopus: true,
+      panelPinned: false,
       bubbleSize: 100,
       octopusSize: 100,
       clipAuto: false,

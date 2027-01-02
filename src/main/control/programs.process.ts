@@ -3,7 +3,7 @@ import { ProgramDriver } from "./programDriver";
 
 export interface DriverQuestion {
   id: number;
-  method: "launch" | "look" | "act" | "shot" | "title" | "close" | "isOpen" | "end";
+  method: "launch" | "attach" | "look" | "act" | "read" | "enter" | "show" | "move" | "shot" | "title" | "close" | "isOpen" | "end" | "watch" | "sample" | "unwatch";
   args: unknown[];
 }
 export type DriverAnswer = { id: number; value: unknown } | { id: number; error: string };

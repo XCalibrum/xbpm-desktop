@@ -31,6 +31,8 @@ export interface Settings {
   /** Process ids, most recently used first. */
   recent: string[];
   showOctopus: boolean;
+  /** The person pinned the panel: it stays pinned until they unpin it, also after a restart. */
+  panelPinned: boolean;
   trigger: Trigger;
   /** Size of the small octopus next to a selection, in percent of the normal one. */
   bubbleSize: number;

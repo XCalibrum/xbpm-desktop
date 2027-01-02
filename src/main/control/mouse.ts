@@ -1,6 +1,6 @@
-/** Ways the mouse goes in the step `move_mouse`. It is the mouse of the test page, the one on the desk stays where it is. */
+/** Ways the mouse goes in the step `move_mouse`. On a page it is the mouse of the test browser, in a program the real one. */
 
-export const SHAPES = ["circle", "star", "left_right", "up_down", "zigzag"] as const;
+export const SHAPES = ["circle", "star", "left_right", "up_down", "zigzag", "left", "right", "up", "down"] as const;
 export type Shape = (typeof SHAPES)[number];
 
 export interface Area {
@@ -30,6 +30,11 @@ export function trail(shape: Shape, area: Area): Point[] {
   const at = (x: number, y: number): Point => ({ x: cx + x * rx, y: cy + y * ry });
   /** On the rim of the ellipse, zero is the top. */
   const rim = (turn: number) => at(Math.sin(turn * 2 * Math.PI), -Math.cos(turn * 2 * Math.PI));
+  // one way only, from one side of the area to the other
+  if (shape === "left") return [at(1, 0), at(-1, 0)];
+  if (shape === "right") return [at(-1, 0), at(1, 0)];
+  if (shape === "up") return [at(0, 1), at(0, -1)];
+  if (shape === "down") return [at(0, -1), at(0, 1)];
   if (shape === "circle") return Array.from({ length: 37 }, (_, i) => rim(i / 36));
   // every second corner of five, which draws the star in one line
   if (shape === "star") return Array.from({ length: 6 }, (_, i) => rim((i * 2) / 5));

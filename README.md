@@ -76,18 +76,28 @@ this computer goes through accepted test paths of web pages and Windows programs
 compares the fingerprint and approves the computer, and only then it gets work.
 
 - Tests run in a separate window of Chrome or Edge (Playwright, no browser download) with its own profile. Your mouse,
-  keyboard and usual browser are not used. Sign in to the tested application there yourself, tests never type passwords.
+  keyboard and usual browser are not used. Sign in to the tested application there yourself; tests type only the passwords saved in password steps.
+- **Step by step** (the switch in *Test it for me* and in Settings, Control): a test waits before every step, shows what comes
+  next and runs it only after **Next step** (also in the tray menu).
+- **Record a test** (panel, *Built-in*): click through a page or a Windows program yourself, remove the steps you do not need and send them to a new or existing test. Passwords are recorded too, with a warning at the field; XBPM stores them encrypted.
 - **Test it for me** in the panel: write in your own words what to check and where. AI of XBPM looks at the screen, plans the
   points, goes through them here and saves the test with its results in XBPM. It works only on allowed addresses and programs.
 - Only hosts from your list of allowed addresses open as pages. The list is empty at first.
 - Windows programs are steered through UI Automation in a separate process: it presses buttons and sets values inside the
   program, without the mouse, the keyboard or the focus. A program started by a test is closed when the test ends. Only programs from your list start (empty at first, no command
-  line, PowerShell or system tools), only windows opened by the test are seen, and only processes started by the test are
-  ended. Password fields are never filled and are painted over on pictures.
+  line, PowerShell or system tools), the test sees the windows it opened, and only processes started by the test are
+  ended. An allowed program that is already open and shows no new window (Teams, for one) is used as it is: the test sees
+  its windows and never closes it. Password fields are filled only with a password saved in the step and are painted over on pictures.
+- Programs built on Chromium (Teams, Slack) do not notice a value set from outside. There the window comes to the front for
+  a moment, the text is typed with the keyboard (never Enter) and your window comes back. The step fails when the text is
+  not in the field afterwards.
 - In Windows Forms programs buttons, menu entries, links and double clicks go as messages to the window of the tested
   program, because such a program answers UI Automation only after the dialog it opened is closed. The real mouse does not
   move. For a double click the window is lifted above the others for a moment, without becoming active.
-- Keys, hover and right click are not done in programs.
+- The step that moves the mouse moves the real one in a program: the window comes to the front and the pointer goes back
+  where it was. Keys, hover and right click are not done in programs.
+- The step that selects text selects it in the tested page or program and sends the text to XBPM.
+- A slow run (off by default) counts down before every step and leaves the tested program in front.
 - Every call is signed (Ed25519), every answer is checked with the remembered key of XBPM. The private key is encrypted by
   the system, like the session.
 - While a test runs the mascot is on the screen with a crystal ball and a stop button, also when it is hidden in Settings.
@@ -299,10 +309,13 @@ agentów z włączonym „Dostępny w aplikacji desktop”, do których masz dos
 **Kontrola** (dodatek Tester, domyślnie wyłączona): w Ustawieniach, zakładka Kontrola, pozwalasz temu komputerowi
 przechodzić zatwierdzone ścieżki testów stron www i programów Windows. Strony działają w osobnym oknie Chrome albo Edge z
 własnym profilem, a programami steruje UI Automation, bez Twojej myszy i klawiatury. Otwierają się tylko strony i programy z
-Twojej listy. Do testowanej aplikacji logujesz się tam sam, haseł
-testy nie wpisują. Administrator porównuje odcisk i dopuszcza komputer w XBPM. W trakcie testu maskotka z kulą i
-przyciskiem zatrzymania jest zawsze widoczna. W panelu „Przetestuj za mnie” napiszesz własnymi słowami, co sprawdzić. AI samo
+Twojej listy. Do testowanej aplikacji logujesz się tam sam, a testy
+wpisują tylko hasła zapisane w krokach z hasłem. Administrator porównuje odcisk i dopuszcza komputer w XBPM. W trakcie testu maskotka z kulą i
+przyciskiem zatrzymania jest zawsze widoczna. Panel ma zakładki **Procesy** i **Wbudowane**. Na drugiej są „Kopiuj i wklej” oraz testy: **Uruchom test** (zapisane testy i zestawy z XBPM,
+które da się wykonać na tym komputerze) i **Przetestuj za mnie**, gdzie napiszesz własnymi słowami, co sprawdzić. AI samo
 ułoży punkty, przejdzie je na tym komputerze i zapisze test z wynikami w XBPM. Tekst i zrzuty testowanych stron trafiają do XBPM i skonfigurowanego w nim AI.
+
+- **Nagraj test** (panel, *Wbudowane*): klikasz sam na stronie albo w programie Windows, usuwasz zbędne kroki i wysyłasz je do nowego albo istniejącego testu. Nagrywają się też hasła, z ostrzeżeniem przy polu; XBPM przechowuje je zaszyfrowane.
 
 Sposób wywołania wybierasz w Ustawieniach (skrót działa zawsze): „Po zaznaczeniu” (mała maskotka przy
 kursorze po zaznaczeniu myszą, domyślnie), „Ctrl + prawy przycisk” albo „Tylko skrót klawiszowy”. Reagowanie na

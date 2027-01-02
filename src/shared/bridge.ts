@@ -1,4 +1,4 @@
-import type { ControlProgram } from "./control";
+import type { ControlProgram, RecordCommand, RemarkResult, SavedTarget, SavedTests } from "./control";
 import type { Account, AppState, ClipAction, AssetResult, AttachmentRef, Capture, ChannelProcess, Chat, ChatAgent, ChatBrief, ChatEvent, ChatMessage, ChatQuery, HistoryEntry, OpenTask, Page, Pilot, PilotActivity, PilotBrief, PilotPress, Result, RunKnowledge, Settings, StartRequest, TaskClaim, TaskDecision, TaskDetail, TrackedRun } from "./types";
 
 /** IPC channel names. Every invoke handler checks that the call comes from one of the app's own pages. */
@@ -67,9 +67,16 @@ export const CH = {
   pilotPress: "pilot:press",
   pilotActivity: "pilot:activity",
   controlTurn: "control:turn",
+  controlStepping: "control:stepping",
+  controlNext: "control:next",
+  controlPace: "control:pace",
+  controlRemark: "control:remark",
   controlStop: "control:stop",
   controlAuto: "control:auto",
   controlOpen: "control:open",
+  controlTests: "control:tests",
+  controlStart: "control:start",
+  controlRecord: "control:record",
   controlHosts: "control:hosts",
   controlBrowser: "control:browser",
   controlReset: "control:reset",
@@ -94,16 +101,30 @@ export interface UploadRequest {
   data: Uint8Array;
 }
 
-export type SettingsPatch = Partial<Pick<Settings, "lang" | "langAuto" | "autostart" | "showOctopus" | "trigger" | "bubbleSize" | "octopusSize" | "clipAuto" | "excluded" | "paused" | "historyLimit" | "taskNotify" | "theme" | "seasonEffects">>;
+export type SettingsPatch = Partial<Pick<Settings, "lang" | "langAuto" | "autostart" | "showOctopus" | "panelPinned" | "trigger" | "bubbleSize" | "octopusSize" | "clipAuto" | "excluded" | "paused" | "historyLimit" | "taskNotify" | "theme" | "seasonEffects">>;
 
 /** Running tests on this computer. Only the desktop app has it. */
 export interface ControlBridge {
+  /** A path recorded by hand. Every change of it comes back in the state. */
+  record(command: RecordCommand): Promise<Result<null>>;
   /** Turning on may open the browser for a sign in with the consent. */
   turn(on: boolean): Promise<Result<null>>;
   /** Ends the running test and the ones waiting for this computer. */
   stop(): Promise<Result<null>>;
+  /** Step by step: a test waits before every step until the person says `next`. */
+  setStepping(on: boolean): Promise<void>;
+  /** Slow run: a test waits this many seconds before every step, zero turns it off. */
+  setPace(seconds: number): Promise<void>;
+  /** Lets the waiting step run. */
+  next(): Promise<void>;
+  /** Saves what the person noticed in the running test. */
+  remark(text: string): Promise<Result<RemarkResult>>;
   /** AI plans and runs a test of what the person wrote. `where` is a page or a program, empty when the request says it. */
   auto(goal: string, where: string): Promise<Result<null>>;
+  /** Saved tests and suites of XBPM the person can run here. */
+  tests(): Promise<Result<SavedTests>>;
+  /** Runs one of `tests` on this computer. */
+  runSaved(target: SavedTarget): Promise<Result<null>>;
   /** Opens the result of the last test in XBPM. */
   openLast(): Promise<void>;
   setHosts(hosts: string[]): Promise<void>;
@@ -111,10 +132,10 @@ export interface ControlBridge {
   openBrowser(): Promise<Result<null>>;
   /** Chooses a program file in the system dialog and allows it. */
   pickProgram(): Promise<Result<null>>;
-  /** Programs from the Microsoft Store installed here. */
-  storePrograms(): Promise<ControlProgram[]>;
-  /** Allows one of `storePrograms`. */
-  addStoreProgram(app: string): Promise<Result<null>>;
+  /** Programs installed here (the Start menu). */
+  installedPrograms(): Promise<ControlProgram[]>;
+  /** Allows one of `installedPrograms`, by its `programKey`. */
+  addInstalledProgram(key: string): Promise<Result<null>>;
   removeProgram(key: string): Promise<void>;
   /** New keys: the computer asks for approval again. */
   reset(): Promise<Result<null>>;

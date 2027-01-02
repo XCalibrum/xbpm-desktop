@@ -17,8 +17,8 @@ extraResources:
     to: resources
 asarUnpack:
   # worker threads are started from real files and load koffi from there
-  - out/main/*.worker-*.js
-  - out/main/*.process-*.js
+  # and every chunk they share with the main process, otherwise they end at once
+  - out/main/*-*.js
   - node_modules/koffi/**
   - node_modules/@koromix/**
 electronLanguages:
