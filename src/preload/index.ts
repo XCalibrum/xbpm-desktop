@@ -79,6 +79,10 @@ const bridge: XbpmBridge = {
     setHosts: (hosts) => ipcRenderer.invoke(CH.controlHosts, hosts),
     openBrowser: () => ipcRenderer.invoke(CH.controlBrowser),
     reset: () => ipcRenderer.invoke(CH.controlReset),
+    pickProgram: () => ipcRenderer.invoke(CH.controlProgramPick),
+    storePrograms: () => ipcRenderer.invoke(CH.controlProgramApps),
+    addStoreProgram: (app) => ipcRenderer.invoke(CH.controlProgramAdd, app),
+    removeProgram: (key) => ipcRenderer.invoke(CH.controlProgramRemove, key),
   },
 };
 

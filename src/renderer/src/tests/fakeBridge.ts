@@ -50,7 +50,7 @@ export function makeState(patch: Partial<AppState> = {}): AppState {
       theme: "system",
       seasonEffects: true,
       control: false,
-      controlHosts: [],
+      controlHosts: [], controlPrograms: [],
     },
     account: { username: "anna", display_name: "Anna Nowak" },
     signingIn: false,

@@ -267,7 +267,7 @@ export class TestBrowser {
   }
 
   private async goTo(page: Page, url: string): Promise<void> {
-    if (!/^https?:/i.test(url)) throw new Blocked("control.note.program");
+    if (!/^https?:/i.test(url)) throw new Blocked("control.note.noAddress");
     if (!this.allowed(url)) throw new Blocked("control.note.host", { host: hostOf(url) });
     try {
       await page.goto(url, { timeout: OPEN_MS, waitUntil: "domcontentloaded" });

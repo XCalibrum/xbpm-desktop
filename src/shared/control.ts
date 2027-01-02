@@ -26,7 +26,18 @@ export interface ControlState {
   hosts: string[];
   /** The last host a test wanted and was refused. */
   rejected: string | null;
+  /** Programs a test may start here. */
+  programs: ControlProgram[];
+  /** The last program a test wanted and was refused. */
+  rejectedProgram: string | null;
   run: ControlRun | null;
+}
+
+/** A program of this computer: a file (`path`) or a program from the Microsoft Store (`app`, its application id). */
+export interface ControlProgram {
+  name: string;
+  path?: string;
+  app?: string;
 }
 
 export const MAX_HOSTS = 100;
@@ -72,4 +83,52 @@ export function hostAllowed(raw: string, hosts: string[]): boolean {
 function splitPort(entry: string): [string, string | undefined] {
   const m = /^(\[[^\]]+\]|[^:]+)(?::(\d+))?$/.exec(entry);
   return [m?.[1] ?? entry, m?.[2]];
+}
+
+export const MAX_PROGRAMS = 50;
+
+/**
+ * Programs that can run anything typed into them or that change the system. Anyone who may run tests could then do
+ * anything on this computer, so a test never starts them.
+ */
+const SHELLS =
+  /^(cmd|powershell|powershell_ise|pwsh|wt|windowsterminal|conhost|bash|wsl|wscript|cscript|mshta|rundll32|regsvr32|regedit|reg|mmc|msiexec|explorer|taskmgr|control)(\.exe)?$/i;
+
+const fileOf = (path: string) => path.split(/[\\/]/).pop()!;
+const withoutExe = (name: string) => name.replace(/\.exe$/i, "");
+
+export const programKey = (p: ControlProgram): string => (p.path ?? p.app ?? "").toLowerCase();
+
+/** A program that may go on the list, or null. */
+export function cleanProgram(raw: unknown): ControlProgram | null {
+  const o = (raw ?? {}) as Partial<ControlProgram>;
+  const name = typeof o.name === "string" ? o.name.replace(/\s+/g, " ").trim().slice(0, 120) : "";
+  if (!name) return null;
+  if (typeof o.path === "string") {
+    if (!/^[a-z]:\\[^"<>|?*]+\.exe$/i.test(o.path) || o.path.length > 1000 || SHELLS.test(fileOf(o.path))) return null;
+    return { name, path: o.path };
+  }
+  if (typeof o.app === "string" && /^[\w.-]+![\w.-]+$/.test(o.app) && o.app.length < 300 && !/^Microsoft\.(WindowsTerminal|PowerShell)/i.test(o.app)) return { name, app: o.app };
+  return null;
+}
+
+export function cleanPrograms(raw: unknown): ControlProgram[] {
+  if (!Array.isArray(raw)) return [];
+  const found = raw.map(cleanProgram).filter((x): x is ControlProgram => x !== null);
+  return [...new Map(found.map((p) => [programKey(p), p])).values()].slice(0, MAX_PROGRAMS);
+}
+
+/**
+ * The allowed program a step asks for, by its name or file name. The folder from the step does not count: the person
+ * decided here which file it is. Null when there is none or when more than one fits.
+ */
+export function findProgram(wanted: string, programs: ControlProgram[]): ControlProgram | null {
+  const text = wanted.replace(/[„“”"«»]/g, " ").replace(/\s+/g, " ").trim().toLocaleLowerCase();
+  const names = (p: ControlProgram) => [p.name, p.path ? fileOf(p.path) : ""].filter(Boolean).map((x) => withoutExe(x.toLocaleLowerCase()));
+  const one = (found: ControlProgram[]) => (found.length === 1 ? found[0]! : null);
+  const exact = programs.filter((p) => names(p).includes(withoutExe(fileOf(text))));
+  if (exact.length) return one(exact);
+  // „program Faktury”: the name as whole words inside the description
+  const words = ` ${text.replace(/\.exe\b/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
+  return one(programs.filter((p) => names(p).some((n) => words.includes(` ${n.replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `))));
 }

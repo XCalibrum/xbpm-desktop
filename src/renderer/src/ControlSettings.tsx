@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { cleanHost, type ControlState } from "@shared/control";
+import { cleanHost, programKey, type ControlProgram, type ControlState } from "@shared/control";
 import type { AppState, Result } from "@shared/types";
 import { bridge, errorText, useT } from "./bridge";
 
@@ -80,6 +80,7 @@ export function ControlSettings({ state, control }: { state: AppState; control: 
         )}
         <Hosts state={state} hosts={control.hosts} onAdd={add} onRemove={(host) => void door.setHosts(control.hosts.filter((x) => x !== host))} />
       </section>
+      {bridge().platform === "win32" && <Programs state={state} control={control} busy={busy} attempt={attempt} />}
       <section aria-labelledby="s-browser">
         <h2 id="s-browser">{t("control.browser")}</h2>
         <div className="row">
@@ -137,5 +138,69 @@ function Hosts({ state, hosts, onAdd, onRemove }: { state: AppState; hosts: stri
         </p>
       )}
     </div>
+  );
+}
+
+const SHOWN = 8;
+
+function Programs({ state, control, busy, attempt }: { state: AppState; control: ControlState; busy: boolean; attempt: (job: () => Promise<Result<null>>) => Promise<void> }) {
+  const t = useT(state.settings.lang);
+  const door = bridge().control!;
+  /** Null while the list is closed, `loading` until Windows answers. */
+  const [store, setStore] = useState<ControlProgram[] | "loading" | null>(null);
+  const [text, setText] = useState("");
+  const open = async () => {
+    setText("");
+    setStore("loading");
+    setStore(await door.storePrograms());
+  };
+  const allowed = new Set(control.programs.map(programKey));
+  const found = Array.isArray(store) ? store.filter((p) => !allowed.has(programKey(p)) && p.name.toLocaleLowerCase().includes(text.trim().toLocaleLowerCase())) : [];
+  return (
+    <section aria-labelledby="s-programs">
+      <h2 id="s-programs">{t("control.programs")}</h2>
+      {control.rejectedProgram && <p className="note">{t("control.programRejected", { name: control.rejectedProgram })}</p>}
+      <div className="field">
+        {control.programs.length ? (
+          <ul className="chips" aria-labelledby="s-programs">
+            {control.programs.map((p) => (
+              <li key={programKey(p)} title={p.path ?? p.name}>
+                {p.name}
+                <button type="button" className="chip-remove" aria-label={t("control.hostRemove", { name: p.name })} title={t("control.hostRemove", { name: p.name })} onClick={() => void door.removeProgram(programKey(p))}>
+                  ×
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="muted">{t("control.programsEmpty")}</p>
+        )}
+        <div className="row">
+          <button type="button" disabled={busy} onClick={() => void attempt(() => door.pickProgram())}>
+            {t("control.programPick")}
+          </button>
+          <button type="button" disabled={busy} aria-expanded={store !== null} onClick={() => (store === null ? void open() : setStore(null))}>
+            {store === null ? t("control.programStore") : t("control.programClose")}
+          </button>
+        </div>
+        {store === "loading" && <p role="status">{t("control.programLoading")}</p>}
+        {Array.isArray(store) && (
+          <>
+            <input type="search" aria-label={t("control.programSearch")} placeholder={t("control.programSearch")} value={text} onChange={(e) => setText(e.target.value)} />
+            {found.slice(0, SHOWN).map((p) => (
+              <div className="row" key={programKey(p)}>
+                <span>{p.name}</span>
+                <button type="button" disabled={busy} aria-label={t("control.allow", { host: p.name })} onClick={() => void attempt(() => door.addStoreProgram(p.app!))}>
+                  {t("control.hostAdd")}
+                </button>
+              </div>
+            ))}
+            {!found.length && <p className="muted">{t("control.programNone")}</p>}
+            {found.length > SHOWN && <small>{t("control.programMore", { n: String(SHOWN), all: String(found.length) })}</small>}
+          </>
+        )}
+        <small>{t("control.programsHelp")}</small>
+      </div>
+    </section>
   );
 }

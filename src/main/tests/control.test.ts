@@ -1,6 +1,8 @@
 import { createPrivateKey, createPublicKey, generateKeyPairSync, sign as signRaw, verify as verifyRaw } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { cleanHost, cleanHosts, hostAllowed } from "@shared/control";
+import { cleanHost, cleanHosts, cleanProgram, cleanPrograms, findProgram, hostAllowed } from "@shared/control";
+import { parseApps } from "../control/installed";
+import { TestMachine } from "../control/machine";
 import type { ControlStatus } from "@shared/control";
 import { defaults, sanitize } from "@shared/settings";
 import { ControlChannel, type StepCommand } from "../control/channel";
@@ -214,5 +216,53 @@ describe("control", () => {
       await vi.waitFor(() => expect(control.state().status).toBe(status));
       await control.stop();
     }
+  });
+});
+
+describe("allowed programs", () => {
+  const list = cleanPrograms([
+    { name: "Faktury 2000", path: "C:\\Program Files\\Fakt\\FktMain.exe" },
+    { name: "Kalkulator", app: "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App" },
+    { name: "Faktury 2000", path: "c:\\program files\\fakt\\fktmain.exe" },
+  ]);
+
+  it("takes a program file or a store program, never a command line or a system tool", () => {
+    expect(list).toHaveLength(2);
+    for (const path of ["C:\\Windows\\System32\\cmd.exe", "C:\\x\\PowerShell.exe", "notepad.exe", "\\\\serwer\\x.exe", "C:\\x\\a.bat", 'C:\\x" & calc\\a.exe'])
+      expect(cleanProgram({ name: "X", path })).toBeNull();
+    expect(cleanProgram({ name: "Terminal", app: "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App" })).toBeNull();
+    expect(cleanProgram({ name: "", path: "C:\\a\\b.exe" })).toBeNull();
+    expect(sanitize({ controlPrograms: [{ name: "X", path: "C:\\x\\cmd.exe" }, list[0]] }, defaults("pl")).controlPrograms).toEqual([list[0]]);
+  });
+
+  it("finds the program a step asks for", () => {
+    for (const wanted of ["Faktury 2000", "fktmain.exe", "D:\\build\\FktMain.exe", "program „Faktury 2000”"]) expect(findProgram(wanted, list)?.name).toBe("Faktury 2000");
+    expect(findProgram("Kalkulator", list)?.app).toContain("Calculator");
+    for (const wanted of ["Faktury", "Kalkulatorek", "cmd.exe", ""]) expect(findProgram(wanted, list)).toBeNull();
+    expect(findProgram("Kalkulator i Faktury 2000", list)).toBeNull();
+  });
+
+  it("reads the list of store programs", () => {
+    expect(parseApps('[{"Name":"Notatnik","AppID":"Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"},{"Name":"Inny","AppID":"x.lnk"}]')).toEqual([{ name: "Notatnik", app: "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App" }]);
+    expect(parseApps("")).toEqual([]);
+  });
+
+  it("sends steps to what the path opened last", async () => {
+    const went: string[] = [];
+    const part = (name: string) => ({
+      run: async (c: { step: { action: string; n: number } }) => (went.push(`${name}:${c.step.action}:${c.step.n}`), {}),
+      drop: async () => {},
+      close: async () => {},
+      release: () => {},
+      reset: async () => void went.push("reset"),
+    });
+    const machine = new TestMachine(part("www") as never, part("program") as never);
+    const step = (n: number, action: string, more = {}) => machine.run({ step: { n, action, target: "", value: "", expected: "", url: "", ...more } } as never, [], async () => ({}), () => "");
+    await step(1, "open", { program: "Faktury" });
+    await step(2, "click");
+    await step(3, "open", { url: "https://a.pl" });
+    await step(4, "click");
+    await step(1, "click");
+    expect(went).toEqual(["reset", "program:open:1", "program:click:2", "www:open:1", "www:click:4", "reset", "www:click:1"]);
   });
 });

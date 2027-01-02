@@ -1,3 +1,4 @@
+import type { ControlProgram } from "./control";
 import type { Account, AppState, ClipAction, AssetResult, AttachmentRef, Capture, ChannelProcess, Chat, ChatAgent, ChatBrief, ChatEvent, ChatMessage, ChatQuery, HistoryEntry, OpenTask, Page, Pilot, PilotActivity, PilotBrief, PilotPress, Result, RunKnowledge, Settings, StartRequest, TaskClaim, TaskDecision, TaskDetail, TrackedRun } from "./types";
 
 /** IPC channel names. Every invoke handler checks that the call comes from one of the app's own pages. */
@@ -70,6 +71,10 @@ export const CH = {
   controlHosts: "control:hosts",
   controlBrowser: "control:browser",
   controlReset: "control:reset",
+  controlProgramPick: "control:program-pick",
+  controlProgramApps: "control:program-apps",
+  controlProgramAdd: "control:program-add",
+  controlProgramRemove: "control:program-remove",
 } as const;
 
 /** A file chosen in the system dialog. `data` is null when it is over the size limit (only the name and size are known). */
@@ -98,6 +103,13 @@ export interface ControlBridge {
   setHosts(hosts: string[]): Promise<void>;
   /** Opens the window of the test browser, so the person can sign in to the tested application. */
   openBrowser(): Promise<Result<null>>;
+  /** Chooses a program file in the system dialog and allows it. */
+  pickProgram(): Promise<Result<null>>;
+  /** Programs from the Microsoft Store installed here. */
+  storePrograms(): Promise<ControlProgram[]>;
+  /** Allows one of `storePrograms`. */
+  addStoreProgram(app: string): Promise<Result<null>>;
+  removeProgram(key: string): Promise<void>;
   /** New keys: the computer asks for approval again. */
   reset(): Promise<Result<null>>;
 }

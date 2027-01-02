@@ -1,4 +1,4 @@
-import type { ControlState } from "./control";
+import type { ControlProgram, ControlState } from "./control";
 /** Types shared by the main process, the preload bridge and the windows. */
 
 /** Languages of the app. To add one: put its code in `LANGS` (shared/i18n.ts) and add its text table. */
@@ -53,6 +53,8 @@ export interface Settings {
   control: boolean;
   /** Hosts the test browser may open. */
   controlHosts: string[];
+  /** Programs a test may start. */
+  controlPrograms: ControlProgram[];
 }
 
 /** Range of the size slider of the small octopus next to a selection (percent). */

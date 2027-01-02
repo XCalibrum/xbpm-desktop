@@ -70,16 +70,22 @@ asks you to sign in again once.
 ### Control (the Tester add-on)
 
 Off by default. When XBPM has the **Tester** add-on and you may run tests, Settings get a **Control** tab. Turn it on and
-this computer goes through accepted test paths of web pages. The app asks for a separate consent, the administrator
+this computer goes through accepted test paths of web pages and Windows programs. The app asks for a separate consent, the administrator
 compares the fingerprint and approves the computer, and only then it gets work.
 
 - Tests run in a separate window of Chrome or Edge (Playwright, no browser download) with its own profile. Your mouse,
   keyboard and usual browser are not used. Sign in to the tested application there yourself, tests never type passwords.
 - Only hosts from your list of allowed addresses open as pages. The list is empty at first.
+- Windows programs are steered through UI Automation in a separate process: it presses buttons and sets values inside the
+  program, without the mouse, the keyboard or the focus. Only programs from your list start (empty at first, no command
+  line, PowerShell or system tools), only windows opened by the test are seen, and only processes started by the test are
+  ended. Password fields are never filled and are painted over on pictures.
+- Keys, hover and right click are not done in programs. Windows Forms programs that open a question window cannot be read
+  until it is closed, so such a point is blocked with a picture.
 - Every call is signed (Ed25519), every answer is checked with the remembered key of XBPM. The private key is encrypted by
   the system, like the session.
 - While a test runs the mascot is on the screen with a crystal ball and a stop button, also when it is hidden in Settings.
-- The visible text of the tested page, the state of its fields and screenshots go to XBPM and the AI configured there.
+- The visible text of the tested page or window, the state of its fields and screenshots go to XBPM and the AI configured there.
 
 ### Ways to call it
 
@@ -206,6 +212,7 @@ node_modules/electron/install.js` to download Electron once).
 npm install
 npm run dev        # app with hot reload
 npm test           # unit and window tests (Vitest)
+XBPM_UIA=1 npx vitest run src/main/tests/controlProgram.test.ts   # Windows programs on a real window, without the focus
 npm run lint       # ESLint and TypeScript
 npm run build      # production bundle in out/
 npm run dist       # Windows setup and ZIP in dist/ (also dist:mac, dist:linux on those systems)
@@ -270,8 +277,9 @@ wcześniejszej z historii (szukanie, tylko z gwiazdką) i ją kontynuować. To t
 agentów z włączonym „Dostępny w aplikacji desktop”, do których masz dostęp.
 
 **Kontrola** (dodatek Tester, domyślnie wyłączona): w Ustawieniach, zakładka Kontrola, pozwalasz temu komputerowi
-przechodzić zatwierdzone ścieżki testów stron www. Testy działają w osobnym oknie Chrome albo Edge z własnym profilem, bez
-Twojej myszy i klawiatury, i otwierają tylko strony z Twojej listy. Do testowanej aplikacji logujesz się tam sam, haseł
+przechodzić zatwierdzone ścieżki testów stron www i programów Windows. Strony działają w osobnym oknie Chrome albo Edge z
+własnym profilem, a programami steruje UI Automation, bez Twojej myszy i klawiatury. Otwierają się tylko strony i programy z
+Twojej listy. Do testowanej aplikacji logujesz się tam sam, haseł
 testy nie wpisują. Administrator porównuje odcisk i dopuszcza komputer w XBPM. W trakcie testu maskotka z kulą i
 przyciskiem zatrzymania jest zawsze widoczna. Tekst i zrzuty testowanych stron trafiają do XBPM i skonfigurowanego w nim AI.
 

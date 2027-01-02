@@ -27,6 +27,7 @@ export class Control {
   private run: ControlRun | null = null;
   private runId = "";
   private rejected: string | null = null;
+  private rejectedProgram: string | null = null;
   private turn = 0;
   private channel: Channel | null = null;
   private wake: (() => void) | null = null;
@@ -39,8 +40,8 @@ export class Control {
     private readonly events: ControlEvents,
   ) {}
 
-  state(): Omit<ControlState, "enabled" | "hosts"> {
-    return { status: this.status, fingerprint: this.channel?.fingerprint ?? "", rejected: this.rejected, run: this.run };
+  state(): Omit<ControlState, "enabled" | "hosts" | "programs"> {
+    return { status: this.status, fingerprint: this.channel?.fingerprint ?? "", rejected: this.rejected, rejectedProgram: this.rejectedProgram, run: this.run };
   }
 
   get on(): boolean {
@@ -95,6 +96,7 @@ export class Control {
 
   forgetRejected(): void {
     this.rejected = null;
+    this.rejectedProgram = null;
   }
 
   private sleep(ms: number): Promise<void> {
@@ -206,6 +208,7 @@ export class Control {
       (title, elements) => this.channel!.find(c, title, elements),
       (b: Blocked) => {
         if (b.key === "control.note.host") this.rejected = b.params.host ?? null;
+        if (b.key === "control.note.programRefused") this.rejectedProgram = b.params.name ?? null;
         return b.key ? this.events.say(b.key, b.params) : (b.params.why ?? "");
       },
     );

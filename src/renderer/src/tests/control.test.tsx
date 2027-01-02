@@ -7,8 +7,8 @@ import { SettingsWindow } from "../SettingsWindow";
 import { installBridge, makeState } from "./fakeBridge";
 
 const ok = { ok: true, value: null } as const;
-const door = { turn: vi.fn(async () => ok), stop: vi.fn(async () => ok), setHosts: vi.fn(async () => {}), openBrowser: vi.fn(async () => ok), reset: vi.fn(async () => ok) };
-const control = (patch: Partial<ControlState> = {}): ControlState => ({ enabled: false, status: "off", fingerprint: "", hosts: [], rejected: null, run: null, ...patch });
+const door = { turn: vi.fn(async () => ok), stop: vi.fn(async () => ok), setHosts: vi.fn(async () => {}), openBrowser: vi.fn(async () => ok), reset: vi.fn(async () => ok), pickProgram: vi.fn(async () => ok), storePrograms: vi.fn(async () => [{ name: "Kalkulator", app: "Calc!App" }, { name: "Notatnik", app: "Note!App" }]), addStoreProgram: vi.fn(async () => ok), removeProgram: vi.fn(async () => {}) };
+const control = (patch: Partial<ControlState> = {}): ControlState => ({ enabled: false, status: "off", fingerprint: "", hosts: [], rejected: null, programs: [], rejectedProgram: null, run: null, ...patch });
 const run = { test: "Formularz", startedBy: "Ola", point: "Zapis", pointN: 1, pointOf: 2, stepN: 2, stepOf: 3 };
 const features = { tasks: false, files: false, tester: true };
 
@@ -52,6 +52,21 @@ describe("Control", () => {
     await userEvent.clear(field);
     await userEvent.type(field, "https://app.example.com/x{Enter}");
     expect(door.setHosts).toHaveBeenLastCalledWith(["a.pl", "app.example.com"]);
+  });
+
+  it("keeps the list of programs on Windows", async () => {
+    Object.assign(installBridge(makeState()).bridge, { control: door, platform: "win32" });
+    await open(makeState({ features, control: control({ enabled: true, programs: [{ name: "Notatnik", app: "Note!App" }], rejectedProgram: "Faktury" }) }));
+    expect(screen.getByText(/Test chciał uruchomić „Faktury”/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Wybierz plik programu" }));
+    expect(door.pickProgram).toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Dodaj z Microsoft Store" }));
+    expect(screen.queryByRole("button", { name: "Dodaj Notatnik" })).toBeNull();
+    await userEvent.type(screen.getByRole("searchbox", { name: "Szukaj programu" }), "kalk");
+    await userEvent.click(screen.getByRole("button", { name: "Dodaj Kalkulator" }));
+    expect(door.addStoreProgram).toHaveBeenCalledWith("Calc!App");
+    await userEvent.click(screen.getByRole("button", { name: "Usuń Notatnik" }));
+    expect(door.removeProgram).toHaveBeenCalledWith("note!app");
   });
 
   it("the mascot shows the crystal ball and a stop button while a test runs", async () => {

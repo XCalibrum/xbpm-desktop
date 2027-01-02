@@ -1,4 +1,5 @@
 import { hostname } from "node:os";
+import { existsSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -23,7 +24,7 @@ import {
 } from "electron";
 import { label } from "@shared/accelerator";
 import { isExcluded } from "@shared/apps";
-import { cleanHosts, type ControlRun } from "@shared/control";
+import { cleanHosts, cleanPrograms, programKey, type ControlProgram, type ControlRun } from "@shared/control";
 import { CH, type PickedFile, type SettingsPatch, type UploadRequest } from "@shared/bridge";
 import { isLang, matchLang, systemLang, translate, type TextKey } from "@shared/i18n";
 import {
@@ -72,6 +73,10 @@ import { MouseHook } from "./mouse";
 import { TestBrowser } from "./control/browser";
 import { ControlChannel } from "./control/channel";
 import { Control, statusOf } from "./control/control";
+import { programFromFile, storePrograms } from "./control/installed";
+import { TestMachine } from "./control/machine";
+import { TestPrograms } from "./control/programs";
+import { programProcess } from "./control/programProcess";
 import { CONTROL_SCOPE, discover, login } from "./oauth";
 import { PANEL_MIN, bubbleSize, clampPoint, defaultIdle, idleSize, resizeAround, panelFromOctopus, panelNearCursor, type Point, type Rect } from "./placement";
 import { RunTracker } from "./runs";
@@ -200,7 +205,18 @@ export class DesktopApp {
     });
     this.control = new Control(
       async () => new ControlChannel(await this.ensureClient(), this.controlVault, this.store.get().server),
-      this.testBrowser,
+      new TestMachine(
+        this.testBrowser,
+        new TestPrograms({
+          driver: programProcess,
+          allowed: () => this.store.get().controlPrograms,
+          exists: existsSync,
+          encode: ({ width, height, data }) => {
+            const image = nativeImage.createFromBitmap(Buffer.from(data), { width, height });
+            return (width > 1920 ? image.resize({ width: 1920 }) : image).toJPEG(70).toString("base64");
+          },
+        }),
+      ),
       hostname(),
       {
         changed: () => this.controlChanged(),
@@ -1100,6 +1116,21 @@ export class DesktopApp {
     });
   }
 
+  /** Only a file the person chose in the system dialog gets on the list, never a path from a test. */
+  private async pickProgram(): Promise<void> {
+    const options = { title: this.t("control.programPick"), filters: [{ name: this.t("control.programs"), extensions: ["exe"] }], properties: ["openFile" as const] };
+    const parent = BrowserWindow.getFocusedWindow();
+    const picked = await (parent ? dialog.showOpenDialog(parent, options) : dialog.showOpenDialog(options));
+    const path = picked.filePaths[0];
+    if (!picked.canceled && path) this.allowProgram(await programFromFile(path));
+  }
+
+  private allowProgram(program: ControlProgram | null): void {
+    if (!program) throw new AppError("server.message", { message: this.t("control.programBad") });
+    this.store.update({ controlPrograms: cleanPrograms([...this.store.get().controlPrograms, program]) });
+    this.control.forgetRejected();
+  }
+
   // --- runs ---------------------------------------------------------------------------------------------
 
   private async listProcesses(): Promise<Result<ChannelProcess[]>> {
@@ -1499,7 +1530,7 @@ export class DesktopApp {
       tasks: { status: this.tasks.status, count: this.tasks.list().length, stamp: this.tasks.list().map((t) => t.id).join(",") },
       features: this.features(),
       clipQueue: this.clipQueue?.state() ?? null,
-      control: { ...this.control.state(), enabled: this.store.get().control, hosts: this.store.get().controlHosts },
+      control: { ...this.control.state(), enabled: this.store.get().control, hosts: this.store.get().controlHosts, programs: this.store.get().controlPrograms },
     };
   }
 
@@ -1648,6 +1679,15 @@ export class DesktopApp {
     handle(CH.controlHosts, (hosts: unknown) => {
       this.store.update({ controlHosts: cleanHosts(hosts) });
       this.control.forgetRejected();
+      this.broadcast();
+    });
+    handle(CH.controlProgramPick, () => this.tryControl(() => this.pickProgram()));
+    handle(CH.controlProgramApps, () => storePrograms());
+    handle(CH.controlProgramAdd, (id: unknown) =>
+      this.tryControl(async () => this.allowProgram((await storePrograms()).find((p) => p.app === id) ?? null)),
+    );
+    handle(CH.controlProgramRemove, (key: unknown) => {
+      this.store.update({ controlPrograms: this.store.get().controlPrograms.filter((p) => programKey(p) !== key) });
       this.broadcast();
     });
     handle(CH.history, () => this.history.list());

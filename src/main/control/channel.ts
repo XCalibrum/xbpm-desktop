@@ -12,7 +12,7 @@ export interface StepCommand {
   test: string;
   started_by: string;
   point: { id: string; title: string; n: number; of: number };
-  step: { action: string; target: string; value: string; expected: string; url: string; n: number; of: number };
+  step: { action: string; target: string; value: string; expected: string; url: string; /** Name of a Windows program to start, from a newer Tester. */ program?: string; n: number; of: number };
 }
 
 interface Remembered {

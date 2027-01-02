@@ -85,7 +85,7 @@ describe.skipIf(!CHROME.some((x) => existsSync(x)))("test browser (real Chrome, 
     await run(step("open", "", "", { n: 1, url: `http://${host}/` }));
     expect((await run(step("click", "Przekierowanie"))).note).toContain("control.note.host");
     expect((await run(step("open", "", "", { n: 1, url: "http://example.invalid/" }))).note).toContain("control.note.host");
-    expect((await run(step("open", "", "", { n: 1, url: "file:///c:/windows/win.ini" }))).note).toContain("control.note.program");
+    expect((await run(step("open", "", "", { n: 1, url: "file:///c:/windows/win.ini" }))).note).toContain("control.note.noAddress");
     expect((await run(step("click", "Zapisz", "", { n: 1 }))).note).toContain("control.note.noAddress");
   }, 40_000);
 });

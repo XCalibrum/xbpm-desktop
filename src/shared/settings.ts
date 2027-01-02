@@ -1,6 +1,6 @@
 import { DEFAULT_SHORTCUT } from "./accelerator";
 import { DEFAULT_EXCLUDED, cleanExcluded } from "./apps";
-import { cleanHosts } from "./control";
+import { cleanHosts, cleanPrograms } from "./control";
 import { isLang } from "./i18n";
 import { BUBBLE_SIZE, DEFAULT_HISTORY_LIMIT, OCTOPUS_SIZE, THEMES, TRIGGERS, type Lang, type Settings, type Theme, type Trigger } from "./types";
 
@@ -29,6 +29,7 @@ export function defaults(lang: Lang): Settings {
     seasonEffects: true,
     control: false,
     controlHosts: [],
+    controlPrograms: [],
   };
 }
 
@@ -68,5 +69,6 @@ export function sanitize(raw: unknown, fallback: Settings): Settings {
     seasonEffects: typeof o.seasonEffects === "boolean" ? o.seasonEffects : fallback.seasonEffects,
     control: typeof o.control === "boolean" ? o.control : fallback.control,
     controlHosts: Array.isArray(o.controlHosts) ? cleanHosts(o.controlHosts) : [...fallback.controlHosts],
+    controlPrograms: Array.isArray(o.controlPrograms) ? cleanPrograms(o.controlPrograms) : [...fallback.controlPrograms],
   };
 }
