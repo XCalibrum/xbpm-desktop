@@ -5,6 +5,8 @@ result back: copy it, or paste it over the selection.
 
 *Polski opis niżej.*
 
+> **What it can do on your computer.** The app can act on your computer: it follows the mouse (not the keyboard), reads the selected text and the clipboard, sends `Ctrl+C` and `Ctrl+V`, starts with Windows and downloads its own updates. With Control turned on (the Tester add-on, off by default) it opens the pages and programs on your list, clicks in them, types values and takes screenshots that go to your XBPM. Install it only if you trust the XBPM server you connect it to.
+
 ## How it works
 
 1. In XBPM an administrator turns on the external API (Settings, System tab) and marks processes as
@@ -309,6 +311,8 @@ listę można zmienić) maskotka nie reaguje na mysz. Zaznaczenie aplikacja czyt
 bez schowka. `Ctrl+C` wysyła dopiero po wywołaniu maskotki i tylko wtedy, gdy aplikacja nie podaje zaznaczenia.
 Hak myszy działa w osobnym wątku, haka klawiatury nie ma.
 Rozmiar małej maskotki (60–200%) zmienisz suwakiem w Ustawieniach, w zakładce „Wywołanie”.
+
+> **Co może na komputerze.** Aplikacja może działać na Twoim komputerze: śledzi mysz (bez klawiatury), czyta zaznaczony tekst i schowek, wysyła `Ctrl+C` i `Ctrl+V`, uruchamia się razem z Windows i sama pobiera aktualizacje. Po włączeniu Kontroli (dodatek Tester, domyślnie wyłączona) otwiera strony i programy z Twojej listy, klika w nich, wpisuje wartości i robi zrzuty ekranu, które trafiają do Twojego XBPM. Instaluj ją tylko, jeśli ufasz serwerowi XBPM, z którym ją łączysz.
 
 Instalacja w Windows: [pobierz instalator](https://github.com/XCalibrum/xbpm-desktop/releases/latest/download/XBPM-Desktop-Setup.exe) i otwórz plik. Plik nie jest jeszcze
 podpisany, więc Windows może ostrzec („System Windows ochronił Twój komputer”): kliknij **Więcej informacji**, potem
