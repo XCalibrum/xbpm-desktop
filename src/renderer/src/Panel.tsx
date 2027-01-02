@@ -840,7 +840,15 @@ export function Panel({
       {view.kind === "clip" && state.clipQueue ? (
         <ClipView clip={state.clipQueue} t={t} onBack={() => setView({ kind: "list" })} />
       ) : !signedIn ? (
-        isWeb() ? (
+        state.reconnecting ? (
+          <section className="empty" role="status">
+            <span className="spinner" aria-hidden />
+            <p>{t("panel.reconnecting")}</p>
+            <button type="button" onClick={() => bridge().openSettings()}>
+              {t("panel.openSettings")}
+            </button>
+          </section>
+        ) : isWeb() ? (
           <WebSignIn state={state} t={t} />
         ) : (
           <section className="empty">

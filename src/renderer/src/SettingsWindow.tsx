@@ -93,6 +93,12 @@ function Account({ state }: { state: AppState }) {
         </>
       ) : (
         <form onSubmit={(e) => void signIn(e)} noValidate>
+          {state.reconnecting && (
+            <p className="note" role="status">
+              <span className="spinner" aria-hidden />
+              {t("panel.reconnecting")}
+            </p>
+          )}
           <div className="welcome">
             <strong>{t("settings.welcome")}</strong>
             <p>{t(web ? "web.welcomeHelp" : "settings.welcomeHelp")}</p>

@@ -350,6 +350,8 @@ export type ClipAction = { kind: "collect" | "stop" | "paste" | "clear" } | { ki
 export interface AppState {
   settings: Settings;
   account: Account | null;
+  /** There is a session, but XBPM has not answered yet: no need to sign in again. */
+  reconnecting?: boolean;
   signingIn: boolean;
   runs: TrackedRun[];
   mode: OctoMode;

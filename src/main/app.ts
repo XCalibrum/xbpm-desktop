@@ -78,6 +78,7 @@ import { TestMachine } from "./control/machine";
 import { TestPrograms } from "./control/programs";
 import { programProcess } from "./control/programProcess";
 import { CONTROL_SCOPE, discover, login } from "./oauth";
+import { Retry, labelled, userAgent } from "./connect";
 import { PANEL_MIN, bubbleSize, clampPoint, defaultIdle, idleSize, resizeAround, panelFromOctopus, panelNearCursor, type Point, type Rect } from "./placement";
 import { RunTracker } from "./runs";
 import { TaskWatcher, type TaskSource } from "./tasks";
@@ -954,13 +955,20 @@ export class DesktopApp {
     return this.client;
   }
 
+  /** XBPM did not answer while we hold a session: ask again instead of leaving the person at "sign in". */
+  private readonly accountRetry = new Retry(() => {
+    if (!this.quitting && !this.account) void this.refreshAccount();
+  });
+
   private async refreshAccount(): Promise<void> {
     try {
       const client = await this.ensureClient();
       this.account = await client.me();
+      this.accountRetry.reset();
       this.followAccountLang();
     } catch (err) {
       if (err instanceof AppError && err.code === "signedOut") this.account = null;
+      else if (!this.account) this.accountRetry.later();
     }
     this.broadcast();
   }
@@ -1004,6 +1012,7 @@ export class DesktopApp {
         openExternal: (url) => shell.openExternal(url),
         lang: this.store.get().lang,
         signal: signing.signal,
+        fetchFn: labelled(userAgent(app.getVersion(), hostname())),
         scopes: this.store.get().control ? [CONTROL_SCOPE] : [],
       });
       this.store.update({ server });
@@ -1541,6 +1550,7 @@ export class DesktopApp {
     return {
       settings: this.store.get(),
       account: this.account,
+      reconnecting: !this.account && !this.signing && Boolean(this.store.get().server) && this.vault.load() !== null,
       signingIn: this.signing !== null,
       runs: this.tracker.list(),
       mode: this.mode,
